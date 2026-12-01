@@ -311,11 +311,8 @@
         <a href="#/help" data-nav="help">❓ Aide</a>
         <a href="#/canaux" data-nav="canaux">Canaux</a>
         <a href="#/strategies" data-nav="strategies">Stratégies</a>
-        <a href="#/ai" data-nav="ai">Analyseur IA</a>
-        <a href="#/ai-strategies" data-nav="ai">Stratégies IA</a>
         <a href="#/ai-repair" data-nav="ai-repair">🛠 Réparation IA</a>
         <a href="#/ai-created" data-nav="ai-created">Créé par moi avec IA</a>
-        <a href="#/predit" data-nav="predit">Prédit</a>
         <a href="#/after-loss" data-nav="after-loss">Après perte</a>
         <a href="#/suit-streak" data-nav="suit-streak">Répétition costume</a>
         <a href="#/suit-break" data-nav="suit-break">Rupture costume</a>
@@ -669,10 +666,7 @@
 
       <div class="home-section-label">Intelligence artificielle</div>
       <div class="home-grid">
-        ${card('#/ai', '🧠', 'Analyseur IA', ai.auto?.running ? 'Analyse en temps réel' : 'Analyseur arrêté')}
-        ${card('#/ai-strategies', '✨', 'Stratégies IA', `${created} créée(s)`)}
         ${card('#/ai-created', '🤖', 'Créé par moi avec IA', `${aiCreatedCount} stratégie(s) personnelle(s)`)}
-        ${card('#/predit', '🔮', 'Prédit IA', `${(snapshot.predit?.activeCount || 0)} stratégie(s) certifiée(s)`)}
         ${card('#/ai-ask', '💬', 'Question IA', 'Demander une explication au bot')}
         ${card('#/ai-repair', '🛠', 'Réparation IA', "L'IA identifie les problèmes et les corrige")}
       </div>
@@ -2850,19 +2844,9 @@ Faites-en bon usage !
         what: 'Chaque stratégie (y compris « Prédit » et celles créées par l’IA) a sa formation et sa configuration d’envoi : titre, contenu et canal indépendants.',
         steps: ['Ouvre « Formation » et choisis la stratégie.', 'Renseigne le titre, le contenu et le canal, puis enregistre.'] },
       // ----- IA -----
-      { g: 'ai', icon: '🧠', title: 'Analyseur IA', hash: '#/ai',
-        what: 'Observe les jeux terminés en continu, écrit ses constats dans « Résultats » et envoie les stratégies qu’il trouve ou crée dans « Stratégies IA créées ».',
-        steps: ['Ouvre « Analyseur IA » et lance l’analyse en temps réel.', 'Consulte les résultats et les stratégies proposées.'] },
-      { g: 'ai', icon: '✨', title: 'Stratégies IA', hash: '#/ai-strategies',
-        what: 'Les stratégies dont l’analyse IA mesure au moins 75 % de réussite. Elles ne sont jamais activées seules : teste-les d’abord en mode silencieux.',
-        steps: ['Ouvre « Stratégies IA » et choisis une stratégie.', 'Teste-la en mode silencieux, puis active-la si les résultats te conviennent.'] },
       { g: 'ai', icon: '🤖', title: 'Créé par moi avec IA', hash: '#/ai-created',
         what: 'Regroupe les stratégies que tu as créées avec l’IA. Elles deviennent configurables ici dès que le redémarrage automatique est terminé.',
         steps: ['Ouvre « Créé par moi avec IA ».', 'Si une stratégie est en attente, actualise la page dans quelques secondes.'] },
-      { g: 'ai', icon: '🔮', title: 'Prédit IA', hash: '#/predit',
-        what: 'Seules les stratégies créées par l’IA qui atteignent le seuil de réussite configuré prédisent ici (de 50 % à 100 %, 85 % par défaut).',
-        steps: ['Ouvre « Prédit IA » et règle le seuil de réussite.', 'Choisis le format et le canal d’envoi.'],
-        tips: ['Les déclencheurs à 100 % ont la priorité. Le message n’affiche jamais le motif : il reste dans l’historique de la stratégie.'] },
       { g: 'ai', icon: '💬', title: 'Question IA', hash: '#/ai-ask',
         what: 'Pose une question sur le projet, par exemple « Pourquoi la stratégie ombre a prédit le jeu 12 ? ». L’IA répond à partir des vraies prédictions envoyées.',
         steps: ['Ouvre « Question IA », écris ta question et envoie.'] },
@@ -4583,7 +4567,7 @@ Faites-en bon usage !
       const recent = (pp.recent || []).length ? `<table class="table" style="margin-top:10px"><thead><tr><th>Jeu</th><th>Costume</th><th>Faible %</th><th>État</th></tr></thead><tbody>${pp.recent.map((e) => `<tr><td>${e.kind === 'inverse' ? '🔁 ' : ''}№${e.target}</td><td>${esc(e.suit)}${e.from ? ` <span class="small muted">(inverse de ${esc(e.from)}, déjà venu de suite${e.kind === 'inverse' ? ' · canal de l’inverse' : ''})</span>` : ''}</td><td>${e.pct ?? '—'} %</td><td>${e.status === 'gagné' ? '✅ R' + e.step : e.status === 'perdu' ? '❌' : e.status === 'en attente' ? '⏳ ' + (e.step || 0) + '/' + e.maxR : '🚫'}</td></tr>`).join('')}</tbody></table>` : '';
       $('#app').innerHTML = `<div class="section-head" style="padding-top:20px"><div><span class="eyebrow">Stratégie</span><h2 style="margin-top:7px">🔢 Palier parité</h2>
         <p class="small">La stratégie lit le <b>palier du Compte parité</b> (une ligne par fin de numéro : « #531 ➔ (♦️31%) (♠️25%) (♣️25%) (❤️19%) ») et prédit le costume au <b>plus faible pourcentage</b> de la ligne, dans la main du <b>joueur</b>. <b>Par dizaine</b> : le palier de la dizaine <b>passée</b> est figé dès que le joueur a fini de tirer au jeu finissant par 9, puis sert à prédire <b>toute la dizaine suivante</b> (palier #510-#519 → jeux 520 à 529 ; la ligne #511 prédit le jeu 521). <b>Deux modes</b> : « Une à la fois » (la suivante part après la vérification de la précédente) ou « Liste » (chaque numéro part quand le jeu en direct est à 2 jeux de ce numéro, sans attendre les résultats). Avant toute prédiction, si le jeu en direct est <b>supérieur</b> au numéro à prédire, elle est ignorée. Le bot <b>n'attend pas le banquier</b> : dès que la main du joueur est terminée, le résultat et la prédiction suivante partent. <b>Égalités</b> : le costume du <b>4ᵉ rang (le faible)</b> est prédit s’il est <b>seul en bas</b> et que l’égalité éventuelle est <b>en haut</b> (1ᵉʳ = 2ᵉ, ou 1ᵉʳ = 2ᵉ = 3ᵉ) ; si le 3ᵉ et le 4ᵉ sont à égalité, ou si l’égalité est seulement au milieu → <b>aucune prédiction</b> pour cette fin de numéro, on passe à la suivante. En mode « Une à la fois », la suivante n’est lancée qu’<b>après vérification</b> de la précédente. Le costume est prédit au prochain jeu qui finit par ce chiffre, avec <b>3 rattrapages</b> (N, N+1, N+2, N+3).</p>
-        <p class="small"><b>Enchaînement (mode « Une à la fois »)</b> : une prédiction à la fois. Costume venu au jeu N → la suivante vise N+1 ; venu à +1 → N+2 ; venu à +2 → N+3 ; jamais venu (3 rattrapages) → N+4. <b>Écart minimum</b> (réglage ci-dessous, <b>${esc(pp.minGap ?? 2)}</b> actuellement) : la suivante vise toujours au moins N+écart, donc plus jamais de prédictions collées. Le mode « Liste » saute de la même façon les numéros trop proches de la dernière prédiction envoyée. Le palier repart de zéro avec le reset du Compte parité.</p></div></div>
+        <p class="small"><b>Enchaînement (mode « Une à la fois »)</b> : une prédiction à la fois. Costume venu au jeu N → la suivante vise N+1 ; venu à +1 → N+2 ; venu à +2 → N+3 ; jamais venu (3 rattrapages) → N+4. <b>Écart fixe de 3</b> (pas de réglage) : deux numéros prédits sont toujours séparés d’au moins 3 (520 puis 523) ; si l’écart n’est pas respecté, pas de prédiction pour ce numéro, même si le déclencheur est trouvé. Le mode « Liste » saute de la même façon les numéros trop proches de la dernière prédiction envoyée. Le palier repart de zéro avec le reset du Compte parité.</p></div></div>
         <div class="card" style="margin-bottom:16px">
           <div class="three-col">
             <div class="field"><label>ID ou @nom du canal d'envoi</label><input id="ppChannel" value="${esc((pp.channels || []).join(', '))}" placeholder="-1001234567890"></div>
@@ -4592,7 +4576,7 @@ Faites-en bon usage !
             <div class="field"><label>Mode d'envoi</label><select id="ppMode"><option value="sequence" ${(pp.mode || 'sequence') === 'sequence' ? 'selected' : ''}>Une à la fois : attendre la vérification de la précédente</option><option value="list" ${pp.mode === 'list' ? 'selected' : ''}>Liste : envoyer sans attendre les résultats</option></select></div>
             <div class="field"><label>Mode Liste : envoi quand le jeu en direct est à … jeux du numéro</label><input id="ppSendAt" type="number" min="1" max="10" value="${pp.sendAt ?? 2}"></div>
             <div class="field"><label>Mode « Une à la fois » : avance (jeux d'écart minimum avec le jeu en direct)</label><input id="ppLead" type="number" min="1" max="20" value="${pp.lead ?? 1}"></div>
-            <div class="field"><label>Écart minimum entre deux prédictions (numéros) : 2 = jamais deux numéros collés (521 puis 522 interdit, 521 puis 523 permis) ; 1 = aucune contrainte</label><input id="ppMinGap" type="number" min="1" max="20" value="${pp.minGap ?? 2}"></div>
+
             <div class="field"><label>Costumes comptés minimum dans la ligne</label><input id="ppMinN" type="number" min="1" max="5000" value="${pp.minN ?? 1}"></div>
             <div class="field"><label>Costume déjà venu … fois de suite → prédire son inverse (0 = désactivé, 2 ou 3)</label><input id="ppConsec" type="number" min="0" max="9" value="${pp.consec ?? 0}"></div>
             <div class="field"><label>Canal de l'INVERSE (ID ou @nom, autre canal). Rempli : le canal principal reçoit la prédiction NORMALE et ce canal reçoit l'inverse. Vide : l'inverse remplace la prédiction dans le canal principal</label><input id="ppInvChannel" value="${esc((pp.invChannels || []).join(', '))}" placeholder="-1009876543210"></div>
@@ -4613,7 +4597,7 @@ Faites-en bon usage !
     }
     async function saveParityPalier() {
       try {
-        await api('/api/parity-palier/config', 'POST', { enabled: $('#ppEnabled')?.checked, channels: val('ppChannel'), maxR: val('ppMaxR'), format: val('ppFormat'), lead: val('ppLead'), minGap: val('ppMinGap'), minN: val('ppMinN'), mode: val('ppMode'), sendAt: val('ppSendAt'), consec: val('ppConsec'), invChannels: val('ppInvChannel') });
+        await api('/api/parity-palier/config', 'POST', { enabled: $('#ppEnabled')?.checked, channels: val('ppChannel'), maxR: val('ppMaxR'), format: val('ppFormat'), lead: val('ppLead'), minN: val('ppMinN'), mode: val('ppMode'), sendAt: val('ppSendAt'), consec: val('ppConsec'), invChannels: val('ppInvChannel') });
         await refresh(); parityPalierPage(); toast('« Palier parité » enregistré.');
       } catch (e) { toast(e.message, 'error'); }
     }
