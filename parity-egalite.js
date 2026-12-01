@@ -159,6 +159,14 @@ async function launch(target, digit, suit, lowPct, meta) {
     return true;
   } finally { inflight.delete(key); }
 }
+// v159 : numéros déjà envoyés dans le sabot en cours (historique + dernier numéro) : l'écart tient même si le dernier numéro mémorisé a été perdu
+function recentSentTargets() {
+  const limit = maxKnownGameNumber() + 60;
+  const out = [];
+  for (const s of panel.pendingMessages) if (Date.now() - (Number(s.createdAt) || 0) < DUP_WINDOW_MS && s.target <= limit) out.push(s.target);
+  if (panel.lastTarget != null) out.push(panel.lastTarget);
+  return out;
+}
 const targetOf = (q) => q.source + 10 + q.digit + panel.offset;
 
 // ── nouveau sabot (v123) ────────────────────────────────────────────────────
@@ -243,7 +251,7 @@ async function tick() {
           if (known > target) { q.done = true; changed = true; continue; } // jeu déjà commencé : plus à prédire
           if (known < target - panel.sendAt) continue;                       // trop tôt
           // v156 : écart minimum avec la dernière prédiction envoyée (2 : après le №510, le №511 n'est PAS envoyé, le №512 l'est)
-          if (panel.minGap > 1 && panel.lastTarget != null && Math.abs(target - panel.lastTarget) < panel.minGap) { q.done = true; panel.gapSkipped = (panel.gapSkipped || 0) + 1; changed = true; continue; }
+          if (panel.minGap > 1 && recentSentTargets().some((t) => { const d = Math.abs(target - t); return d > 0 && d < panel.minGap; })) { q.done = true; panel.gapSkipped = (panel.gapSkipped || 0) + 1; changed = true; continue; }
           // v132 : réglage « costume venu N fois de suite → inverse » ; les jeux précédents pas tous connus → on attend (réessai au passage suivant)
           const dec = consecutive.decide(target, q.suit, panel.consec);
           if (dec.wait) continue;
@@ -299,8 +307,25 @@ async function test() {
 function status() {
   const st = statsOf(); const resolved = st.won + st.lost;
   const fz = panel.frozen; const base = fz ? fz.source : null;
+  // v158 : plan d'écart — mêmes règles que l'envoi (ordre croissant, écart avec le dernier numéro envoyé) : un numéro qui sera ignoré à cause de l'écart
+  // n'est plus affiché comme « prédit » ni dans « À venir »
+  const gapPlan = new Map(); // numéro visé → numéro avec lequel l'écart n'est pas respecté
+  if (fz && panel.minGap > 1) {
+    const cand = fz.rows.map((r) => ({ digit: r.digit, a: analyse(r.cells, panel.minN, r.total) })).filter((x) => x.a.suit).map((x) => ({ t: base + 10 + x.digit + panel.offset }));
+    cand.sort((x, y) => x.t - y.t);
+    let ref = cand.length && panel.lastTarget != null && panel.lastTarget < cand[0].t ? panel.lastTarget : null;
+    for (const c of cand) {
+      if (panel.pendingMessages.some((s) => s.target === c.t)) { ref = c.t; continue; } // déjà envoyé
+      if (ref != null && Math.abs(c.t - ref) < panel.minGap) gapPlan.set(c.t, ref); else ref = c.t;
+    }
+  }
   const rows = (fz ? fz.rows : []).map((r) => {
     const a = analyse(r.cells, panel.minN, r.total);
+    const tg = a.suit && base != null ? base + 10 + r.digit + panel.offset : null;
+    if (tg != null && gapPlan.has(tg)) {
+      const sortedG = r.cells.map((c, i) => ({ ...c, i })).sort((x, y) => y.count - x.count || x.i - y.i);
+      return { digit: r.digit, label: `#${base + r.digit}`, total: r.total, cells: sortedG.map(({ suit, pct: p }) => ({ suit, pct: p })), pick: null, target: null, reason: `${a.suit} ignoré : écart < ${panel.minGap} avec №${gapPlan.get(tg)}` };
+    }
     const sorted = r.cells.map((c, i) => ({ ...c, i })).sort((x, y) => y.count - x.count || x.i - y.i);
     return {
       digit: r.digit, label: base != null ? `#${base + r.digit}` : String(r.digit), total: r.total, cells: sorted.map(({ suit, pct: p }) => ({ suit, pct: p })),
@@ -308,7 +333,7 @@ function status() {
     };
   });
   const waiting = panel.pendingMessages.filter((s) => s.status === 'en attente');
-  const upcoming = panel.queue.filter((q) => !q.done).slice(0, 10).map((q) => ({ target: targetOf(q), digit: q.digit, suit: q.suit, pct: q.pct })).sort((a, b) => a.target - b.target);
+  const upcoming = panel.queue.filter((q) => !q.done && !gapPlan.has(targetOf(q))).slice(0, 10).map((q) => ({ target: targetOf(q), digit: q.digit, suit: q.suit, pct: q.pct })).sort((a, b) => a.target - b.target);
   return {
     ...config_(), rows, frozenSource: fz ? fz.source : null, upcoming,
     sentCount: panel.sentCount, lastSentAt: panel.lastSentAt, duplicatesBlocked: panel.duplicatesBlocked, gapSkipped: panel.gapSkipped || 0, lastTarget: panel.lastTarget, won: st.won, lost: st.lost, swapped: st.swapped || 0, resolved, rate: pct(st.won, resolved),

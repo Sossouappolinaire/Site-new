@@ -61,7 +61,7 @@ const { state, hasSuit, setOnShoeReset } = require('./predictor');
 
 const DB_KEY = 'parity_palier_state';
 const STORE_KEY = 'parityPalier';
-const DEFAULT_MAXR = 3, DEFAULT_LEAD = 1, DEFAULT_MINN = 1, DEFAULT_SENDAT = 2, DEFAULT_CONSEC = 0, DEFAULT_MINGAP = 2, DONE_MAX = 200;
+const DEFAULT_MAXR = 3, DEFAULT_LEAD = 1, DEFAULT_MINN = 1, DEFAULT_SENDAT = 2, DEFAULT_CONSEC = 0, DEFAULT_MINGAP = 3, DONE_MAX = 200;
 const MODES = ['sequence', 'list'];
 const SENT_RESOLVED_MAX = 100;
 
@@ -160,14 +160,24 @@ function editSent(entry, statusFr) {
 }
 
 // v148 : écart minimum entre deux prédictions — vrai si le numéro n est trop proche (écart < minGap) de la dernière prédiction normale envoyée
+// v159 : numéros des prédictions NORMALES déjà envoyées dans le sabot en cours (historique + dernier numéro) : l'écart ne dépend plus d'une seule
+// valeur mémorisée (qui repartait à zéro après un redémarrage ou une remise à zéro et laissait passer un numéro collé)
+function recentSentTargets() {
+  const limit = maxKnownGameNumber() + STALE_AHEAD;
+  const out = [];
+  for (const s of panel.pendingMessages) if ((s.kind || 'normal') !== 'inverse' && Date.now() - (Number(s.createdAt) || 0) < DUP_WINDOW_MS && s.target <= limit) out.push(s.target);
+  if (panel.lastTarget != null) out.push(panel.lastTarget);
+  return out;
+}
+// v148 : écart minimum entre deux prédictions — vrai si le numéro n est trop proche (écart < minGap) d'une prédiction normale déjà envoyée
 function gapTooClose(n) {
-  if (!(panel.minGap > 1) || panel.lastTarget == null) return false;
-  const d = Math.abs(n - panel.lastTarget);
-  return d > 0 && d < panel.minGap;
+  if (!(panel.minGap > 1)) return false;
+  return recentSentTargets().some((t) => { const d = Math.abs(n - t); return d > 0 && d < panel.minGap; });
 }
 // prochain numéro qu'une prédiction peut viser : jamais un jeu commencé, après le curseur, écart minimum avec la dernière prédiction
 function nextTargetNumber(known) {
-  const gapFloor = panel.lastTarget != null ? panel.lastTarget + panel.minGap : 0;
+  const sent = recentSentTargets();
+  const gapFloor = sent.length ? Math.max(...sent) + panel.minGap : 0;
   return Math.max(Number(panel.cursor) || 0, known + panel.lead, gapFloor);
 }
 // comparaison avant toute prédiction : jeu en direct supérieur au numéro à prédire → ignorée ; main du joueur déjà arrivée → ignorée
@@ -318,11 +328,14 @@ async function tick() {
         }
       } else if (!panel.pendingMessages.some((s) => s.status === 'en attente' && s.kind !== 'inverse') && known) { // v144 : une prédiction inverse (autre canal) n'attend ni ne bloque rien
         // mode « Une à la fois » : la suivante n'part qu'une fois la précédente vérifiée, sur le premier jeu autorisé pas encore commencé
-        const target = nextTargetNumber(known); // v148 : tient compte de l'écart minimum avec la dernière prédiction
+        // v160 : une seule prédiction à la fois (la précédente doit être VÉRIFIÉE) ; on vise le numéro le plus PROCHE qui respecte l'écart minimum ET dont la fin
+        // a une prédiction (une fin sans prédiction est sautée) ; l'envoi part quand le jeu en direct est à « Envoi à N jeux avant » (2 par défaut) de ce numéro
+        const fz = panel.frozen;
+        let target = nextTargetNumber(known); // v148 : tient compte de l'écart minimum avec la dernière prédiction
+        let pick = null;
+        if (fz) for (; target <= fz.source + 19; target++) { if (target < fz.source + 10) continue; pick = pickForDigit(target % 10); if (pick) break; }
         const digit = target % 10;
-        // seul le palier de la dizaine juste avant sert : la cible doit être dans la dizaine suivant le palier figé
-        const pick = panel.frozen && Math.floor(target / 10) * 10 === panel.frozen.source + 10 ? pickForDigit(digit) : null;
-        if (pick) {
+        if (pick && target - known <= panel.sendAt) {
           // v132 : réglage « costume venu N fois de suite → inverse » ; tant que les jeux précédents ne sont pas tous connus, on attend
           const dec = consecutive.decide(target, pick.suit, panel.consec);
           if (!dec.wait && (await sendPick(target, digit, pick, dec)).main) changed = true;
@@ -350,7 +363,7 @@ function configure(patch = {}) {
   if (patch.mode !== undefined) panel.mode = MODES.includes(patch.mode) ? patch.mode : 'sequence';
   if (patch.sendAt !== undefined) panel.sendAt = clampInt(patch.sendAt, 1, 10, DEFAULT_SENDAT);
   if (patch.consec !== undefined) panel.consec = consecutive.clampNeed(patch.consec, DEFAULT_CONSEC);
-  if (patch.minGap !== undefined) panel.minGap = clampInt(patch.minGap, 1, 20, DEFAULT_MINGAP); // v148
+  // v161 : l'écart minimum est fixe (3), plus de réglage
   persist();
   return config_();
 }
@@ -410,7 +423,7 @@ function applySaved(saved) {
   panel.enabled = c.enabled === true; panel.channels = loss.parseChannels(c.channels); panel.invChannels = loss.parseChannels(c.invChannels);
   panel.format = fmt.clampFormat(c.format || config.DEFAULT_FORMAT); panel.maxR = clampInt(c.maxR, 0, 9, DEFAULT_MAXR);
   panel.lead = clampInt(c.lead, 1, 20, DEFAULT_LEAD); panel.minN = clampInt(c.minN, 1, 5000, DEFAULT_MINN);
-  panel.mode = MODES.includes(c.mode) ? c.mode : 'sequence'; panel.sendAt = clampInt(c.sendAt, 1, 10, DEFAULT_SENDAT); panel.consec = consecutive.clampNeed(c.consec, DEFAULT_CONSEC); panel.minGap = clampInt(c.minGap, 1, 20, DEFAULT_MINGAP); if (c.gapV156 !== true && panel.minGap < 2) panel.minGap = 2; // v156 : une seule fois, un ancien réglage « 1 » (aucune contrainte) repasse à 2 (le défaut voulu)
+  panel.mode = MODES.includes(c.mode) ? c.mode : 'sequence'; panel.sendAt = clampInt(c.sendAt, 1, 10, DEFAULT_SENDAT); panel.consec = consecutive.clampNeed(c.consec, DEFAULT_CONSEC); panel.minGap = DEFAULT_MINGAP; // v161 : écart fixe (3), le réglage enregistré est ignoré
   panel.frozen = saved.frozen && Array.isArray(saved.frozen.rows) && saved.frozen.rows.length === 10 ? saved.frozen : null;
   panel.cursor = Number(saved.cursor) || 0; panel.lastTarget = Number.isFinite(Number(saved.lastTarget)) && saved.lastTarget !== null ? Number(saved.lastTarget) : null;
   panel.pendingMessages = Array.isArray(saved.pendingMessages) ? saved.pendingMessages.filter((s) => s && s.id).slice(-(SENT_RESOLVED_MAX + 50)) : [];

@@ -1,10 +1,14 @@
 // Numéro de version de CE ZIP : affiché sur le site (Accueil, Aide, Envois) et dans /api/version.
 // À changer à chaque nouvelle archive pour vérifier d'un coup d'œil que le bon fichier est déployé.
 module.exports = {
-  version: 'v157',
+  version: 'v161',
   name: 'correctifs-base',
   date: '2026-11-24',
   features: [
+    'v161 — « Palier parité » : l’écart entre deux prédictions est FIXE à 3 (réglage supprimé, y compris les anciens réglages enregistrés) ; pas de prédiction pour un numéro qui ne respecte pas l’écart (parity-palier.js, public/index.html, version.js)',
+    'v160 — « Palier parité » mode « Une à la fois » : après vérification de la prédiction précédente, la suivante vise le numéro le plus proche qui respecte l’écart minimum et dont la fin a une prédiction ; elle part quand le jeu en direct est à « Envoi à N jeux avant » (2 par défaut) de ce numéro (parity-palier.js, version.js)',
+    'v159 — « Palier parité » et « Palier parité égalité » : l’écart minimum se vérifie maintenant contre TOUTES les prédictions déjà envoyées du sabot en cours (et plus seulement le dernier numéro mémorisé, qui repartait à zéro après un redémarrage ou une remise à zéro et laissait passer un numéro collé) (parity-palier.js, parity-egalite.js, version.js)',
+    'v158 — « Palier parité égalité » : l’écran n’affiche plus comme « prédit » ou « À venir » les numéros qui seront ignorés à cause de l’écart minimum (ex. écart 3 : après №520, №521 et №522 apparaissent « ignoré : écart < 3 »). L’envoi lui-même n’a pas changé (parity-egalite.js, version.js)',
     'v157 — Erreur de préparation des tables affichée ; fausse alerte « jeu non enregistré (null) » corrigée ; site ouvert sans mot de passe (db.js, version.js)',
     'v156 — « Palier parité égalité » : nouveau réglage « Écart minimum entre deux numéros prédits » (2 par défaut, 1 = aucune contrainte) : cette stratégie n’avait aucun écart et envoyait des numéros collés (#510 puis #511) ; après le №510, le №511 n’est plus envoyé, le №512 l’est. Les numéros sont traités dans l’ordre croissant. « Palier parité » : un ancien réglage d’écart « 1 » (aucune contrainte) repasse une seule fois à 2 au redémarrage (parity-egalite.js, parity-palier.js, public/index.html, version.js)',
     'v155 — « Trèfle ×3 » trio : le canal 1 (♣️) et le canal 3 (image inverse) ne partaient pas quand le jeu suivant était déjà en distribution : le contrôle « jeu déjà joué » comptait le jeu en cours de distribution, alors que le moteur (canal 2) ne compte que les jeux terminés. Même règle que le moteur maintenant (trefle-miroir.js)',
