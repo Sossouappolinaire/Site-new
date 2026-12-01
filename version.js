@@ -1,10 +1,12 @@
 // Numéro de version de CE ZIP : affiché sur le site (Accueil, Aide, Envois) et dans /api/version.
 // À changer à chaque nouvelle archive pour vérifier d'un coup d'œil que le bon fichier est déployé.
 module.exports = {
-  version: 'v161',
+  version: 'v163',
   name: 'correctifs-base',
-  date: '2026-11-24',
+  date: '2026-12-01',
   features: [
+    'v163 — Boutons « Analyseur IA », « Stratégies IA » et « Prédit IA » retirés du menu, de l’accueil et de l’aide (demande admin) ; « J’aime » n’avait déjà plus de bouton (retiré en v141) (public/index.html, version.js)',
+    'v162 — Boutons « après perte » : le lecteur de messages (loss-return.js parsePost) ne reconnaissait pas « #N1234 » (96 formats sur 108), les chiffres gras Unicode ni GAME=1234, et lisait « en cours » comme le costume cœur : Retour/Relance après perte, Confirmation, Miracle, Costume N-1 et Appel APK ne suivaient donc rien. Corrigé à la racine ; « Envoi après perte » / mode du jour du canal (channel-loss-gate.js) corrigés de même ; Miracle et Miracle série : UNE seule prédiction par numéro de jeu (un seul costume) ; Relance après perte et Confirmation affichent la raison d’un envoi retenu par un filtre (loss-return.js, channel-loss-gate.js, loss-relaunch.js, confirmation.js, miracle-prediction.js, miracle-serie.js, version.js)',
     'v161 — « Palier parité » : l’écart entre deux prédictions est FIXE à 3 (réglage supprimé, y compris les anciens réglages enregistrés) ; pas de prédiction pour un numéro qui ne respecte pas l’écart (parity-palier.js, public/index.html, version.js)',
     'v160 — « Palier parité » mode « Une à la fois » : après vérification de la prédiction précédente, la suivante vise le numéro le plus proche qui respecte l’écart minimum et dont la fin a une prédiction ; elle part quand le jeu en direct est à « Envoi à N jeux avant » (2 par défaut) de ce numéro (parity-palier.js, version.js)',
     'v159 — « Palier parité » et « Palier parité égalité » : l’écart minimum se vérifie maintenant contre TOUTES les prédictions déjà envoyées du sabot en cours (et plus seulement le dernier numéro mémorisé, qui repartait à zéro après un redémarrage ou une remise à zéro et laissait passer un numéro collé) (parity-palier.js, parity-egalite.js, version.js)',

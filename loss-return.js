@@ -74,8 +74,19 @@ function suitsIn(text) {
   }
   return found;
 }
+// CORRECTIF (v162) : lecture à la racine pour TOUS les boutons « après perte ». « #N1234 » (96 formats sur 108), les chiffres/lettres « gras »
+// Unicode (𝐍𝟏𝟐𝟑𝟒) et « GAME=1234 » n'étaient pas reconnus ; « en cours » était lu comme le costume cœur (« cour »).
+function normalizePostText(text) {
+  return String(text)
+    .replace(/[\u{1D400}-\u{1D7FF}]/gu, (ch) => ch.normalize('NFKC'))
+    .replace(/(#|№)\s*N(?=\s*\d)/gi, '$1')
+    .replace(/\bGAME\s*=\s*(\d)/gi, '#$1')
+    .replace(/\bcours\b/gi, ' ');
+}
 function parsePost(text) {
   if (typeof text !== 'string' || !text || text.length > 1500 || text.trim().startsWith('/')) return null;
+  if (/RETOUR APRÈS PERTE|BILAN RETOUR|D CONSTATÉ|ПОВТОР|🧪/i.test(text)) return null;
+  text = normalizePostText(text);
   if (/RETOUR APRÈS PERTE|BILAN RETOUR|D CONSTATÉ|ПОВТОР|🧪/i.test(text)) return null; // nos propres rapports, la fenêtre « RELANCE » de 10 s, les tests
   const t = text.replace(/\uFE0F/g, '');
   const n = /(?:N\s*[°º˚]|№|#)\s*:?\s*(\d{1,4})/i.exec(t) || /\bjeux?\s+(\d{1,4})\b/i.exec(t);

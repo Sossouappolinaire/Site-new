@@ -186,13 +186,14 @@ function editSent(entry, statusFr) {
 const inflight = new Set();
 // un numéro de jeu revient chaque jour : un doublon n'existe que pour le même jeu ET le même costume, en cours ou envoyé il y a moins de 2 h
 const DUP_WINDOW_MS = 2 * 3600 * 1000;
-const alreadySent = (target, suit) => inflight.has(`${target}:${suit}`)
-  || panel.pendingMessages.some((s) => s.target === target && s.suit === suit && (s.status === 'en attente' || Date.now() - (Number(s.createdAt) || 0) < DUP_WINDOW_MS));
+// v162 (demande admin) : UNE seule prédiction par numéro de jeu, quel que soit le costume
+const alreadySent = (target) => inflight.has(`${target}`)
+  || panel.pendingMessages.some((s) => s.target === target && (s.status === 'en attente' || Date.now() - (Number(s.createdAt) || 0) < DUP_WINDOW_MS));
 async function launch({ target, suit, src, chat, position }) {
   if (!panel.channels.length) { panel.lastError = 'Renseigne le canal où envoyer les prédictions Miracle série.'; return 'aucun canal'; }
   if (target <= liveNumber()) { panel.lateSkipped += 1; return 'trop tard'; }
-  if (alreadySent(target, suit)) { panel.duplicatesBlocked += 1; return 'doublon'; }
-  const inflightKey = `${target}:${suit}`;
+  if (alreadySent(target)) { panel.duplicatesBlocked += 1; return 'doublon'; }
+  const inflightKey = `${target}`;
   inflight.add(inflightKey);
   try {
     const entry = { id: `mse-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, cfgId: 'miracle-serie', kind: 'serie', chat: chat || null, position: position || 1, suit, target, maxR: panel.maxR, format: panel.format, step: 0, status: 'en attente',

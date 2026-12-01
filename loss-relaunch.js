@@ -81,13 +81,26 @@ function relanceChannelIds() {
   } catch (_) { return new Set(); }
 }
 
+// CORRECTIF (v162) « Relance après perte » n'envoie rien : loss.parsePost ne reconnaît pas « #N1234 » (la forme de 96 des 108 formats), ni les
+// chiffres/lettres « gras » Unicode (𝐍𝟏𝟐𝟑𝟒) ; il lit aussi « en cours » comme le costume cœur. Aucune prédiction n'était donc suivie, aucune perte
+// constatée, aucune relance envoyée. On corrige le texte avant lecture (même normalisation que confirmation.js / miracle-serie.js).
+function readPost(text) {
+  if (typeof text !== 'string') return null;
+  const t = text
+    .replace(/[\u{1D400}-\u{1D7FF}]/gu, (ch) => ch.normalize('NFKC')) // 𝐍𝟏𝟐𝟑𝟒 → N1234
+    .replace(/(#|№)\s*N(?=\s*\d)/gi, '$1')                             // #N1234 → #1234
+    .replace(/\bGAME\s*=\s*(\d)/gi, '#$1')                              // format terminal : GAME=1234 → #1234
+    .replace(/\bcours\b/gi, ' ');                                      // « en cours » n'est pas le costume cœur
+  return loss.parsePost(t);
+}
+
 // ── observation : publications de canal ─────────────────────────────────────
 // appelé par le bot pour chaque NOUVELLE publication de canal (les modifications — résultats ajoutés — sont ignorées :
 // c'est ce module qui vérifie lui-même les résultats sur les jeux réels)
 function onChannelPost(chat, text) {
   try {
     if (!chat || chat.id == null) return false;
-    const post = loss.parsePost(text);
+    const post = readPost(text);
     if (!post) return false;
     const src = String(chat.id);
     const uname = chat.username ? `@${String(chat.username).toLowerCase()}` : null;
@@ -158,10 +171,10 @@ async function sendToChannels(cfg, out) {
   const b = bot();
   if (!b) { panel.lastError = 'Aucun token Telegram configuré'; return []; }
   const results = await Promise.all((cfg.channels || []).map((id) => b.sendMessage(id, out.text, out.parse_mode ? { parse_mode: out.parse_mode } : {})
-    .then((m) => (m && m.skipped ? { ok: false, skipped: true, id } : { ok: true, id, messageId: m.message_id }))
+    .then((m) => (m && m.skipped ? { ok: false, skipped: true, id, why: m.why } : { ok: true, id, messageId: m.message_id }))
     .catch((e) => ({ ok: false, id, error: e.message }))));
   const sent = [];
-  for (const r of results) { if (r.ok) sent.push({ chatId: r.id, messageId: r.messageId }); else if (!r.skipped) panel.lastError = `${r.id} : ${r.error}`; }
+  for (const r of results) { if (r.ok) sent.push({ chatId: r.id, messageId: r.messageId }); else if (!r.skipped) panel.lastError = `${r.id} : ${r.error}`; else panel.lastError = `${r.id} : envoi retenu par un filtre du bot${r.why ? ` (${r.why})` : ''}`; }
   return sent;
 }
 function editSent(entry, statusFr) {

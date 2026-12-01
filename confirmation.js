@@ -133,12 +133,12 @@ async function sendToChannels(cfg, out) {
   const b = bot();
   if (!b) { panel.lastError = 'Aucun token Telegram configuré'; return []; }
   const results = await Promise.all((cfg.channels || []).map((id) => b.sendMessage(id, out.text, out.parse_mode ? { parse_mode: out.parse_mode } : {})
-    .then((m) => (m && m.skipped ? { ok: false, skipped: true, id } : { ok: true, id, messageId: m.message_id }))
+    .then((m) => (m && m.skipped ? { ok: false, skipped: true, id, why: m.why } : { ok: true, id, messageId: m.message_id }))
     .catch((e) => ({ ok: false, id, error: e.message }))));
   const sent = [];
   for (const r of results) {
     if (r.ok) sent.push({ chatId: r.id, messageId: r.messageId });
-    else if (r.skipped) panel.lastError = `${r.id} : envoi ignoré (canal en pause, jeu instable, porte « envoi après perte » ou anti-doublon)`; // avant : silencieux
+    else if (r.skipped) panel.lastError = `${r.id} : envoi retenu par un filtre du bot${r.why ? ` (${r.why})` : ''}`;
     else panel.lastError = `${r.id} : ${r.error}`;
   }
   return sent;

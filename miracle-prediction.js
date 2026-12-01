@@ -214,14 +214,15 @@ async function toPrivate(text) {
 const inflight = new Set();
 // un numéro de jeu revient chaque jour (le sabot repart à #1) : un doublon n'existe que pour le même jeu ET le même costume, en cours ou envoyé il y a moins de 2 h
 const DUP_WINDOW_MS = 2 * 3600 * 1000;
-const alreadySent = (target, suit) => inflight.has(`${target}:${suit}`)
-  || panel.pendingMessages.some((s) => s.target === target && s.suit === suit && (s.status === 'en attente' || Date.now() - (Number(s.createdAt) || 0) < DUP_WINDOW_MS));
+// v162 (demande admin) : UNE seule prédiction Miracle par numéro de jeu, quel que soit le costume (avant : le même jeu pouvait partir en double avec 2 costumes)
+const alreadySent = (target) => inflight.has(`${target}`)
+  || panel.pendingMessages.some((s) => s.target === target && (s.status === 'en attente' || Date.now() - (Number(s.createdAt) || 0) < DUP_WINDOW_MS));
 // envoie UNE prédiction Miracle (après perte ou consensus)
 async function launch({ target, suit, kind, src, count, chat, streakAtSend }) {
   if (!panel.channels.length) { panel.lastError = 'Renseigne le canal où envoyer les prédictions Miracle.'; return 'aucun canal'; }
   if (target <= liveNumber()) { panel.lateSkipped += 1; return 'trop tard'; }
-  if (alreadySent(target, suit)) { panel.duplicatesBlocked += 1; return 'doublon'; }
-  const inflightKey = `${target}:${suit}`;
+  if (alreadySent(target)) { panel.duplicatesBlocked += 1; return 'doublon'; }
+  const inflightKey = `${target}`;
   inflight.add(inflightKey);
   try {
     const entry = { id: `mp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, cfgId: 'miracle', kind, chat: chat || null, streakAtSend: streakAtSend || 0, suit, target, maxR: panel.maxR, format: panel.format, step: 0, status: 'en attente',
@@ -376,9 +377,9 @@ async function tick() {
       if (!v.sigs.has(w.sig)) { v.sigs.add(w.sig); v.names.push(w.names); }
       votes.set(k, v);
     }
-    for (const v of votes.values()) {
+    for (const v of [...votes.values()].sort((a, b) => b.sigs.size - a.sigs.size)) { // le costume le plus voté part en premier ; un seul costume par numéro
       if (v.sigs.size < panel.consensus) continue;
-      if (alreadySent(v.target, v.suit)) continue;
+      if (alreadySent(v.target)) continue;
       jobs.push(launch({ target: v.target, suit: v.suit, kind: 'consensus', src: `Consensus ${v.sigs.size} stratégies`, count: v.sigs.size }).then((r) => { if (r === 'envoyé') changed = true; }));
     }
     if (jobs.length) await Promise.all(jobs.map((j) => j.catch((e) => { panel.lastError = e.message; })));

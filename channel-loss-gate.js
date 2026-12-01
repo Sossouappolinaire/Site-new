@@ -154,7 +154,8 @@ function isPredictionText(text) {
   if (/RÉSUMÉ STATISTIQUE/.test(text)) return false; // message du « Compte parité » : ses lignes #N ne sont pas des prédictions
   const live = liveNumber();
   if (!live) return false;
-  const re = /(?:N°|№|#)\s*(\d{1,6})/g;
+  const re = /(?:N°|№|#)\s*N?\s*(\d{1,6})/g; // v162 : « #N1234 » (96 formats sur 108) n'était pas reconnu
+  text = String(text).replace(/[\u{1D400}-\u{1D7FF}]/gu, (ch) => ch.normalize('NFKC')).replace(/\bGAME\s*=\s*(\d)/gi, '#$1');
   let m;
   while ((m = re.exec(text))) { const n = Number(m[1]); if (n > live && n - live <= 300) return true; }
   return false;
