@@ -45,6 +45,7 @@ const state = {
   gates: {},               // clé de stratégie -> filtre d'envoi « double perte »
   autoGates: {},           // clé de stratégie -> déclencheur automatique (perte/rattrapage + N)
   freshFinished: [],       // tours terminés depuis la dernière évaluation
+  freshLive: [],           // tours EN COURS (cartes déjà distribuées) vus au dernier passage — stratégies « early » (Trèfle ×3)
   startedAt: Date.now(),
   announcements: [],       // historique des annonces de position (filtre « double perte »)
   siteChannels: [],        // canaux « vitrine » du site (voir section dédiée plus bas)
@@ -1143,6 +1144,7 @@ function resetShoe(reason = 'nouveau sabot') {
   state.games.clear();
   state.history = [];
   state.freshFinished = [];
+  state.freshLive = [];
   state.triggersDone = {};
   state.lastFinished = null;
   for (const s of SUITS) state.counters[s] = 0;
@@ -1239,6 +1241,7 @@ function registerGames(games) {
   // ancien : toutes les cibles calculées semblent déjà jouées et AUCUNE
   // prédiction ne sort jamais.
   const ordered = [...games].sort((a, b) => a.number - b.number);
+  const liveNow = []; // tours en cours (cartes joueur déjà sorties) : évalués tout de suite par les stratégies « early »
   // « nouveau départ » de minuit (midnight-reset.js) : les jeux DÉJÀ terminés que le
   // flux renvoie à nouveau sont simplement mémorisés, sans redéclencher les
   // stratégies (sinon des prédictions déjà envoyées avant minuit repartiraient).
@@ -1258,11 +1261,13 @@ function registerGames(games) {
     if (prev && prev.finished && prev.complete && !(g.finished && g.complete)) continue;
     if (prev && prev.complete && !g.complete) continue;
     state.games.set(g.number, g);
+    if (!g.finished && Array.isArray(g.playerSuits) && g.playerSuits.length > 0 && !baseline) liveNow.push(g);
     // CORRECTIF : un tour d'abord reçu « terminé » mais sans ses cartes est réévalué quand il devient complet
     const becameComplete = !!prev && prev.finished && prev.complete === false && g.finished && g.complete !== false;
     if (g.finished && (!prev || !prev.finished || becameComplete) && !baseline) onFinished(g);
   }
   if (baseline) state.baselineNext = false;
+  state.freshLive = liveNow;
   if (state.games.size > GAMES_KEPT) {
     const keys = [...state.games.keys()].sort((a, b) => a - b);
     for (const k of keys.slice(0, state.games.size - GAMES_KEPT)) state.games.delete(k);
@@ -1466,6 +1471,8 @@ function evaluate() {
       if (state.live) jobs.push([def, cfg, state.live]);
     } else {
       for (const g of fresh) jobs.push([def, cfg, g]);
+      // « early » : le jeu déclencheur peut être encore EN COURS (le joueur n'a pas fini de tirer ses cartes)
+      if (def.early) for (const g of state.freshLive) jobs.push([def, cfg, g]);
     }
   }
   for (const [def, cfg, source] of jobs) {

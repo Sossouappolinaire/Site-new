@@ -1673,8 +1673,10 @@ const trefleTrio = {
   },
   usesB: false,
   source: 'finished',
+  early: true, // évaluée aussi sur le jeu déclencheur EN COURS : dès que le costume est chez le joueur, la prédiction part (sans attendre la fin du jeu)
   detect(game, cfg, ctx) {
-    if (!game || !game.finished) return null;
+    if (!game) return null;
+    const inProgress = !game.finished; // jeu déclencheur pas terminé : on regarde les cartes déjà sorties
     const n = Number(game.number);
     if (!Number.isFinite(n)) return null;
     const list = sanitizeTriggers(cfg && cfg.triggers);
@@ -1691,9 +1693,15 @@ const trefleTrio = {
     let condFail = false;
     // costume à vérifier : ♣️ (déclencheurs fixes) ou costume du calcul IB × 0,21 sur le jeu N
     const calc = useCalc ? calcSuit(n) : null;
-    const want = useCalc ? calc.suit : '♣️';
+    const want = useCalc ? normSuit(calc.suit) : '♣️'; // ♥️ du calcul = ❤️ dans les mains (sinon il ne serait jamais trouvé)
     for (const k of [n - 2, n - 1, n]) {
-      const g = games.get(k) || (k === n ? game : null);
+      const g = k === n ? game : games.get(k); // jeu N : version la plus récente (peut être en cours)
+      if (k === n && inProgress) {
+        // jeu déclencheur en cours : le costume attendu doit DÉJÀ être chez le joueur, sinon on attend (il peut encore arriver)
+        if (!g || !suitsOf(g.playerSuits).includes(want)) return null;
+        checked.push(k);
+        continue;
+      }
       if (!g || !g.finished || g.complete === false) return null; // jeu manquant ou incomplet : on ne devine pas
       const ps = suitsOf(g.playerSuits);
       if (ps.length < 2) return null;               // main du joueur illisible

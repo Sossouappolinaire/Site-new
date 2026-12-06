@@ -204,6 +204,10 @@ function evalFixed(g) {
   const club = strategies.normSuit(CLUB);
   for (const k of [n - 2, n - 1, n]) {
     const gg = state.games.get(k);
+    if (k === n && gg && !gg.finished) { // jeu déclencheur EN COURS : ♣️ déjà chez le joueur → on lance sans attendre la fin du jeu
+      if (!strategies.suitsOf(gg.playerSuits).some((x) => strategies.normSuit(x) === club)) return;
+      continue;
+    }
     if (!isDone(gg)) return;
     const ps = strategies.suitsOf(gg.playerSuits);
     if (ps.length < 2) return;
@@ -224,6 +228,10 @@ function scanFixed() {
     changed = true;
   }
   panel.lastScanned = maxDone;
+  // jeux déclencheurs encore EN COURS (dédoublonnés par la clé « T:cible » de queueTrefle)
+  for (const [num, g] of state.games) {
+    if (num > maxDone && num <= maxDone + 2 && g && !g.finished) { try { evalFixed(g); } catch (e) { panel.lastErrorT = e.message; } }
+  }
   if (changed) persist();
 }
 
