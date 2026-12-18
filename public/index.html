@@ -323,6 +323,7 @@
         <a href="#/prev-suit" data-nav="prev-suit">⏮️ Costume N-1 → +4</a>
         <a href="#/miracle" data-nav="miracle">✨ Miracle prediction</a>
         <a href="#/miracle-serie" data-nav="miracle-serie">🔁 Miracle série</a>
+        <a href="#/miracle-bot" data-nav="miracle-bot">🪄 Miracle bot</a>
         <a href="#/canal-telegram" data-nav="canal-telegram">📲 Canal Telegram</a>
         <a href="#/overlap" data-nav="overlap">Chevauchement</a>
         <a href="#/copy-announce" data-nav="copy-announce">Copie et annonce</a>
@@ -596,7 +597,6 @@
         <div class="home-status-row">
           <span class="home-pill ${bot.running ? 'ok' : bot.tokenSet ? 'warn' : ''}"><i></i>${bot.running ? 'Bot actif' : bot.tokenSet ? 'Bot arrêté' : 'Bot non configuré'}</span>
           <span class="home-pill ${dbInfo.ready ? 'ok' : 'warn'}"><i></i>${dbInfo.ready ? 'Base connectée' : 'Base non connectée'}</span>
-          <span class="home-pill ${ai.auto?.running ? 'ok' : ''}"><i></i>${ai.auto?.running ? 'Analyseur IA en temps réel' : 'Analyseur IA arrêté'}</span>
           <span class="home-pill"><i></i>${(snapshot.strategies||[]).length} stratégie(s) au catalogue</span>
         </div>
       </div>
@@ -649,6 +649,7 @@
         ${card('#/prev-suit', '⏮️', 'Costume N-1 → +4', `${Object.keys((snapshot.prevSuit || {}).selected || {}).length} source(s) cochée(s) • ${(snapshot.prevSuit || {}).sentCount || 0} prédiction(s) • ${(snapshot.prevSuit || {}).enabled ? 'actif' : 'inactif'}`)}
         ${card('#/miracle', '✨', 'Miracle prediction', `${(snapshot.miracle || {}).inScopeCount || 0} stratégie(s) suivie(s) • ${(snapshot.miracle || {}).sentCount || 0} prédiction(s) • ${(snapshot.miracle || {}).enabled ? 'actif' : 'inactif'}`)}
         ${card('#/miracle-serie', '🔁', 'Miracle série', `${(snapshot.miracleSerie || {}).inScopeCount || 0} stratégie(s) suivie(s) • ${(snapshot.miracleSerie || {}).activeCount || 0} série(s) en cours • ${(snapshot.miracleSerie || {}).sentCount || 0} prédiction(s) • ${(snapshot.miracleSerie || {}).enabled ? 'actif' : 'inactif'}`)}
+        ${card('#/miracle-bot', '🪄', 'Miracle bot', `${((snapshot.miracleBot || {}).sources || []).length} canal(aux) surveillé(s) • ${(snapshot.miracleBot || {}).sentCount || 0} prédiction(s) retransmise(s) • ${(snapshot.miracleBot || {}).enabled ? 'actif' : 'inactif'}`)}
       </div>
 
       <div class="home-section-label">Suivi, statistiques et communauté</div>
@@ -678,7 +679,6 @@
         ${card('#/formats', '📐', 'Formats', `${snapshot.formatCount || 101} formats de prédiction`)}
         ${card('#/settings', '⚙️', 'Configuration', 'Bot, base, réglages')}
         ${snapshot.role === 'admin' ? card('#/users', '👥', 'Utilisateurs', "Valider les inscriptions, accorder un temps") : ''}
-        ${snapshot.role === 'admin' ? card('#/deploy', '🚀', 'Déploiement', 'Générer un bot autonome par stratégie') : ''}
       </div>
       <p class="small muted" style="text-align:center;margin:14px 0 0">${snapshot.appVersion ? `Version ${esc(snapshot.appVersion.version)} · ${esc(snapshot.appVersion.name)} · ${esc(snapshot.appVersion.date)}` : 'Version inconnue'}</p>
       <button class="logout-home-btn" onclick="doLogout()">Se déconnecter</button>`;
@@ -908,59 +908,6 @@ Faites-en bon usage !
     async function rejectUserNow(id) {
       try { await api(`/api/users/${id}/reject`, 'POST', {}); toast('Compte refusé et supprimé.'); usersPage(); }
       catch (e) { toast(e.message, 'error'); }
-    }
-    // ── Panneau administrateur : Déploiement (bot autonome par stratégie) ──
-    async function deployPage() {
-      setNav('deploy');
-      $('#app').innerHTML = `<div class="section-head" style="padding-top:38px"><div><span class="eyebrow">Administrateur</span><h2 style="margin-top:7px">Déploiement</h2><p class="small">Choisis une ou plusieurs stratégies (standard ou IA créée) : un fichier ZIP contenant un bot Telegram autonome — sans compte, sans connexion, uniquement une page pour saisir le token API et l'ID du canal — sera généré, prêt à déployer sur n'importe quelle plateforme.</p></div></div><div id="deployBody"><div class="empty">Chargement…</div></div>`;
-      try {
-        const opt = await api('/api/deploy/options');
-        deployOptionsCache = opt;
-        const baseRows = (opt.base || []).map((s) => `
-          <label class="deploy-row"><input type="checkbox" value="base:${s.key}" class="deploySel">
-            <span><b>${esc(s.name)}</b><small>${esc(s.about || '')}</small></span>
-          </label>`).join('');
-        const aiRows = (opt.ai || []).map((s) => `
-          <label class="deploy-row"><input type="checkbox" value="ai:${s.id}" class="deploySel">
-            <span><b>${esc(s.name)}</b><small>Stratégie IA (${s.rate}% mesuré) → basée sur « ${esc(s.compatibleExistingName)} »</small></span>
-          </label>`).join('') || '<div class="empty">Aucune stratégie IA validée pour le moment.</div>';
-        $('#deployBody').innerHTML = `
-          <div class="panel"><h3>Stratégies standard</h3>${baseRows}</div>
-          <div class="panel"><h3>Stratégies IA créées</h3>${aiRows}</div>
-          <button class="button" id="deployGenBtn" onclick="generateDeployZip()">Générer le fichier ZIP</button>
-          <div class="small" style="margin-top:10px">Chaque stratégie sélectionnée utilise ses réglages actuels (rattrapages, format, déclencheur…) déjà en place ici — seuls le token Telegram et le canal restent à configurer sur le site déployé.</div>`;
-      } catch (e) { $('#deployBody').innerHTML = `<div class="notice error">${esc(e.message)}</div>`; }
-    }
-    async function generateDeployZip() {
-      const boxes = [...document.querySelectorAll('.deploySel:checked')].map((b) => b.value);
-      if (!boxes.length) return toast('Sélectionne au moins une stratégie.', 'error');
-      const selection = boxes.map((v) => {
-        const [type, ref] = v.split(':');
-        return type === 'ai' ? { type: 'ai', id: ref } : { type: 'base', key: ref };
-      });
-      const btn = $('#deployGenBtn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Génération…'; }
-      try {
-        const res = await fetch('/api/deploy/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ selection }),
-        });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `Erreur ${res.status}`);
-        }
-        const blob = await res.blob();
-        const cd = res.headers.get('Content-Disposition') || '';
-        const m = cd.match(/filename="([^"]+)"/);
-        const filename = m ? m[1] : 'baccara-bot-deploy.zip';
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = filename; document.body.appendChild(a); a.click();
-        a.remove(); URL.revokeObjectURL(url);
-        toast('ZIP généré et téléchargé.');
-      } catch (e) { toast(e.message, 'error'); }
-      finally { if (btn) { btn.disabled = false; btn.textContent = 'Générer le fichier ZIP'; } }
     }
     async function resetAllStrategies() {
       if (!confirm('Réinitialiser TOUTES les stratégies aux valeurs par défaut actuelles du code ? Les réglages personnalisés (rattrapages, absence, canaux...) seront perdus.')) return;
@@ -1397,66 +1344,6 @@ Faites-en bon usage !
     // quota de chaque clé IA configurée — bouton « Vérifier maintenant ».
     async function checkAiQuota() { try { await api('/api/ai/quota-check', 'POST', {}); await refresh(); aiPage(); toast('Vérification effectuée.'); } catch(e) { toast(e.message, 'error'); } }
     async function deleteAiStrategy(id) { try { await api('/api/ai/strategies/' + id, 'DELETE'); await refresh(); aiStrategiesPage(); } catch(e) { toast(e.message, 'error'); } }
-
-    function preditPage() {
-      setNav('predit');
-      const p = snapshot.predit || {};
-      const cert = p.certified || [];
-      const strats = p.strategies || [];
-      const retired = p.retired || [];
-      const g = p.globalBilan || {};
-      $('#app').innerHTML = `<div class="section-head" style="padding-top:20px"><div><span class="eyebrow">Prédictions certifiées</span><h2 style="margin-top:7px">Prédit IA</h2><p class="small">Seules les stratégies CRÉÉES PAR L’IA qui atteignent le seuil de réussite configuré (50% à 100%, 85% par défaut) prédisent ici. Priorité automatique aux déclencheurs à 100% : tant que l’un d’eux est disponible, ceux en dessous patientent. Le message envoyé utilise le format de prédiction choisi ci-dessous et ne contient jamais le motif : le motif reste dans l’historique de la stratégie.</p></div><div class="toolbar"><button class="button primary" onclick="preditScan()">Analyser maintenant</button><button class="button ghost" onclick="preditPage()">Actualiser</button></div></div>
-        ${p.perfectPriorityActive ? `<div class="notice" style="margin-top:12px">🏆 Priorité 100% active : les stratégies en dessous de 100% sont mises en pause pour l’instant.</div>` : ''}
-        <div class="stat-grid"><div class="stat"><span>Stratégies ${esc(String(p.minRate ?? 98))}%+ en service</span><b>${esc(String(p.activeCount || 0))}</b></div><div class="stat"><span>Prédictions par stratégie</span><b>${esc(String(p.perStrategy ?? 2))}</b></div><div class="stat"><span>Gains / Pertes</span><b>${esc(String(g.win || 0))} / ${esc(String(g.loss || 0))}</b></div><div class="stat"><span>Dernier envoi</span><b style="font-size:15px">${formatDate(p.lastSentAt)}</b></div></div>
-        <div class="two-col">
-          <div class="route-card public"><div class="route-title"><i></i><strong>Canal Telegram du panneau</strong></div><p>Ce canal reçoit uniquement les prédictions des stratégies IA certifiées au seuil configuré.</p>
-            <div class="field"><label>ID ou @nom du canal</label><input id="preditChannel" value="${esc((p.channels || []).join(', '))}" placeholder="-1001234567890"></div>
-            <div class="toolbar"><button class="button small primary" onclick="savePreditChannel()">Vérifier et enregistrer</button><button class="button small ghost" onclick="preditTest()">Envoyer un test</button><button class="button small danger" onclick="removePreditChannel()">Retirer</button></div>
-            ${p.lastError ? `<div class="notice error" style="margin-top:12px">${esc(p.lastError)}</div>` : ''}</div>
-          <div class="panel"><h3>Réglages du panneau</h3>
-            <label class="check"><input id="preditEnabled" type="checkbox" ${p.enabled ? 'checked' : ''}> Activer les prédictions automatiques</label>
-            <div class="three-col" style="margin-top:16px">
-              <div class="field"><label>Réussite minimum (%)</label><input id="preditMinRate" type="number" min="98" max="100" value="${esc(String(p.minRate ?? 98))}"></div>
-              <div class="field"><label>Observations minimum</label><input id="preditSample" type="number" min="3" max="60" value="${esc(String(p.minSample ?? 6))}"></div>
-              <div class="field"><label>Rattrapages</label><input id="preditMaxR" type="number" min="0" max="5" value="${esc(String(p.maxR ?? 1))}"></div>
-              <div class="field"><label>Format de prédiction (1 → ${esc(String(snapshot.formatCount || 88))})</label><input id="preditFormat" type="number" min="1" max="${esc(String(snapshot.formatCount || 88))}" value="${esc(String(p.format ?? 1))}"></div>
-            </div>
-            <div class="field"><label>Nombre de prédictions par stratégie créée</label><input id="preditPerStrategy" type="number" min="1" max="50" value="${esc(String(p.perStrategy ?? 2))}"><p class="small">Exemple : 2 → une stratégie certifiée prédit 2 fois quand son déclencheur est trouvé, puis le panneau attend une nouvelle stratégie (priorité aux 100%).</p></div>
-            <label class="check"><input id="preditCombo" type="checkbox" ${p.requireCombo ? 'checked' : ''}> N’envoyer que les signaux confirmés par deux stratégies certifiées</label>
-            <label class="check" style="margin-top:10px"><input id="preditSilent" type="checkbox" ${p.silentMode ? 'checked' : ''}> N’envoyer qu’après confirmation par pertes rapprochées (filtre « pertes rapprochées »)</label>
-            <label class="check" style="margin-top:10px"><input id="preditLossNotice" type="checkbox" ${p.lossNoticeEnabled ? 'checked' : ''}> 📘 Envoyer le message de perte + formation VIP</label>
-            <p class="small">Désactivé par défaut. Nécessite aussi que le réglage général (Système → Message de perte) soit activé.</p>
-            <p class="small">Tant qu’aucune série de pertes rapprochées n’est observée, les prédictions restent suivies en interne mais ne partent pas sur le canal. Dès qu’assez de pertes rapprochées tombent, l’envoi s’active jusqu’à la prochaine victoire publiée.${p.silentGate ? ` <b>État actuel : ${p.silentGate.armed ? 'envoi actif' : `silencieux (${p.silentGate.lossesInWindow || 0}/${p.silentLossTrigger ?? 2} perte(s) comptée(s))`}</b>` : ''}</p>
-            <div class="two-col" style="margin-top:10px">
-              <div class="field"><label>Pertes rapprochées nécessaires</label><input id="preditSilentTrigger" type="number" min="1" max="5" value="${esc(String(p.silentLossTrigger ?? 2))}"></div>
-              <div class="field"><label>Écart maximum entre ces pertes (prédictions)</label><input id="preditSilentWindow" type="number" min="1" max="20" value="${esc(String(p.silentLossWindow ?? 3))}"></div>
-            </div>
-            <div class="notice" style="margin-top:14px"><b>Aperçu du format ${esc(String(p.format ?? 1))}</b><pre style="white-space:pre-wrap;margin:8px 0 0">${esc(p.formatPreview || '')}</pre></div>
-            <div class="toolbar" style="margin-top:16px"><button class="button primary" onclick="savePredit()">Enregistrer</button></div></div>
-        </div>
-        <section class="section"><div class="section-head"><div><span class="eyebrow">Certifiées</span><h2 style="margin-top:7px">Stratégies IA à ${esc(String(p.minRate ?? 98))}% ou plus en service</h2></div><span class="tag ${cert.length ? 'good' : 'warn'}">${cert.length} en service</span></div>
-          ${cert.length ? `<div class="proposals">${cert.map(c => `<article class="proposal"><div class="split"><h3>${esc(c.name)}${c.waitingForPerfect ? ' <span class="tag warn">en attente (priorité 100%)</span>' : ''}</h3><span class="tag good">${esc(String(c.rate))}% · ${esc(String(c.sample))} obs.</span></div><dl><dt>Motif</dt><dd>${esc(c.motif || c.finding || '')}</dd><dt>Prédictions utilisées</dt><dd>${esc(String(c.used || 0))} / ${esc(String(c.quota || 0))}</dd><dt>Résultats</dt><dd>${esc(String(c.win || 0))} gain(s) · ${esc(String(c.loss || 0))} perte(s)</dd><dt>Certifiée le</dt><dd>${formatDate(c.certifiedAt)}</dd></dl></article>`).join('')}</div>` : `<div class="empty">Aucune stratégie IA au-dessus de ${esc(String(p.minRate ?? 98))}% pour le moment : l’analyseur continue de chercher.</div>`}</section>
-        ${strats.map(st => `<section class="section"><div class="section-head"><div><span class="eyebrow">Stratégie IA</span><h2 style="margin-top:7px">${esc(st.name)}</h2><p class="small">Motif : ${esc(st.motif || '')}</p></div><span class="tag ${st.active ? 'good' : 'warn'}">${st.active ? 'En service' : st.waiting ? 'Quota atteint' : 'Retirée'} · ${esc(String(st.used))}/${esc(String(st.quota))}</span></div>
-          <div class="panel"><div class="split"><b>Bilan de cette stratégie</b><span class="tag">${esc(String(st.bilan?.rate ?? 0))}% · ${esc(String(st.bilan?.win ?? 0))} gain(s) · ${esc(String(st.bilan?.loss ?? 0))} perte(s)</span></div>
-            <pre style="white-space:pre-wrap">${esc(st.bilanText || '')}</pre>
-            <h3 style="margin-top:16px">20 dernières prédictions de cette stratégie</h3>
-            ${(st.predictions || []).length ? `<table><thead><tr><th>Jeu</th><th>Costume</th><th>Étape</th><th>État</th><th>Envoi</th><th>Motif (jamais envoyé)</th></tr></thead><tbody>${st.predictions.map(x => `<tr><td class="mono">#N${esc(x.target)}</td><td>${esc(x.suit)}</td><td class="mono">${esc(String(x.step ?? 0))}/${esc(String(x.maxR ?? 0))}</td><td><span class="tag ${x.status === 'gagné' ? 'good' : x.status === 'perdu' ? 'bad' : 'warn'}">${esc(x.status)}</span></td><td>${x.published ? 'Publié' : 'Non publié'}</td><td class="small">${esc(x.motif || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucune prédiction pour cette stratégie.</div>'}
-            ${st.reason ? `<div class="notice warn" style="margin-top:12px">${esc(st.reason)}</div>` : ''}</div></section>`).join('')}
-        ${retired.length ? `<section class="section"><div class="section-head"><div><span class="eyebrow">Retirées</span><h2 style="margin-top:7px">Stratégies sorties du panneau</h2></div></div><div class="panel">${retired.map(r => `<div class="notice warn"><b>${esc(r.name)}</b> — ${esc(r.reason || '')} <span class="muted">${formatDate(r.retiredAt)}</span></div>`).join('')}</div></section>` : ''}`;
-    }
-    async function savePredit() {
-      try { await api('/api/predit/config', 'POST', { enabled: $('#preditEnabled')?.checked, requireCombo: $('#preditCombo')?.checked, silentMode: $('#preditSilent')?.checked, lossNoticeEnabled: $('#preditLossNotice')?.checked, silentLossTrigger: val('preditSilentTrigger'), silentLossWindow: val('preditSilentWindow'), minRate: val('preditMinRate'), minSample: val('preditSample'), maxR: val('preditMaxR'), format: val('preditFormat'), perStrategy: val('preditPerStrategy'), channels: ids(val('preditChannel')) }); await refresh(); preditPage(); toast('Panneau Prédit enregistré.'); }
-      catch (e) { toast(e.message, 'error'); }
-    }
-    async function savePreditChannel() {
-      const list = ids(val('preditChannel'));
-      if (!list.length) return toast('Renseigne un ID de canal.', 'error');
-      try { const r = await api('/api/predit/channel', 'POST', { channelId: list[0] }); await refresh(); preditPage(); toast(`Canal ${r.channel?.title || list[0]} relié au panneau Prédit.`); }
-      catch (e) { toast(e.message, 'error'); }
-    }
-    async function removePreditChannel() { try { await api('/api/predit/channel', 'DELETE'); await refresh(); preditPage(); } catch (e) { toast(e.message, 'error'); } }
-    async function preditTest() { try { const r = await api('/api/predit/test', 'POST', {}); toast('Test envoyé : ' + (r.sent || []).join(', ')); } catch (e) { toast(e.message, 'error'); } }
-    async function preditScan() { try { await api('/api/predit/scan', 'POST', {}); await refresh(); preditPage(); toast('Analyse du panneau effectuée.'); } catch (e) { toast(e.message, 'error'); } }
 
     // --- Prédiction après perte -------------------------------------------
     // libellés des 4 cases à cocher (rattrapage 1/2/3, perdue)
@@ -2833,6 +2720,9 @@ Faites-en bon usage !
       { g: 'auto', icon: '🔁', title: 'Miracle série', hash: '#/miracle-serie',
         what: 'Comme Miracle prediction, mais après la perte d’une stratégie (réglée sur 3 rattrapages) il ne reprend pas une seule prédiction : il prédit la prédiction suivante et la fait vérifier. Si elle a eu ✅0️⃣, il prédit encore la suivante et continue tant que le rattrapage reste ✅0️⃣ ; si elle a eu ✅1️⃣, il continue tant que le rattrapage reste ✅1️⃣. Si la première a eu ✅3️⃣ ou ✅4️⃣, il attend qu’un ✅0️⃣ ou ✅1️⃣ arrive pour commencer. Dès que le rattrapage est différent de la référence, il s’arrête et attend une nouvelle perte (nombre de pertes d’affilée réglable).',
         steps: ['Ouvre « Miracle série » et choisis le mode : stratégies cochées, compteur parité + analyse fin de numéro, ou tout ce qui prédit sur le site.', 'Renseigne le canal d’envoi (ID), le nombre de pertes d’affilée avant de démarrer une série, les rattrapages, le format et la proximité, coche « Activer » puis enregistre.'] },
+      { g: 'auto', icon: '🪄', title: 'Miracle bot', hash: '#/miracle-bot',
+        what: 'Surveille des canaux Telegram (par leur ID) avec le bot du site. Quand une prédiction « ⚜️ #1108 | ♦️ | ⏳ » d’un canal surveillé se termine par une perte ❌ ou par ✅3️⃣ / ✅4️⃣, la prédiction suivante du même canal est retransmise une seule fois dans ton canal d’envoi. Le bot attend ensuite son résultat : le résultat ajouté au message source est reporté sur le même message (jamais un second message) ; tant qu’il n’est pas connu, aucune autre prédiction de ce canal n’est retransmise. ✅0️⃣, ✅1️⃣ et ✅2️⃣ ne déclenchent rien. Chaque canal surveillé a son propre cycle.',
+        steps: ['Ajoute le bot du site comme administrateur de chaque canal surveillé et du canal d’envoi (droit de publier dans le canal d’envoi).', 'Ouvre « Miracle bot », saisis les ID des canaux à surveiller (un par ligne, 20 au maximum) et l’ID du canal d’envoi (différent des canaux surveillés).', 'Enregistre, clique sur « Envoyer un test », puis coche « Activer ».'] },
       { g: 'auto', icon: '⏮️', title: 'Costume N-1 → +4', hash: '#/prev-suit',
         what: 'Tu coches des stratégies / configurations de tout le site ; le bot observe leurs prédictions. Quand le costume prédit au jeu N est venu au jeu N-1 mais n’est pas sorti au jeu N, il prédit le même costume au jeu N+4 dans le canal (ID) choisi.',
         steps: ['Ouvre « Costume N-1 → +4 », coche les stratégies / configurations à observer.', 'Renseigne le canal d’envoi (ID), le décalage (+4 par défaut), les rattrapages et le format, coche « Activer » puis enregistre.'],
@@ -2870,9 +2760,6 @@ Faites-en bon usage !
       { g: 'sys', icon: '👥', title: 'Utilisateurs (administrateur)', hash: '#/users', admin: true,
         what: 'Un compte apparaît ici une fois son email Gmail confirmé. Tu l’acceptes puis tu accordes un temps d’accès ; passé ce délai, le compte est bloqué automatiquement.',
         steps: ['Ouvre « Utilisateurs ».', 'Accepte le compte, puis accorde un temps d’accès en minutes ou en heures.'] },
-      { g: 'sys', icon: '🚀', title: 'Déploiement (administrateur)', hash: '#/deploy', admin: true,
-        what: 'Génère un fichier ZIP contenant un bot Telegram autonome pour une ou plusieurs stratégies, prêt à déployer sur n’importe quelle plateforme.',
-        steps: ['Ouvre « Déploiement » et choisis une ou plusieurs stratégies.', 'Génère le ZIP, puis déploie-le : il demande seulement le token API et l’ID du canal.'] },
       // ----- Glossaire -----
       { g: 'gloss', icon: '🎯', title: 'Jeu cible et numéro (N°)', what: 'Le numéro du jeu sur lequel la prédiction doit se réaliser, par exemple #N1280.' },
       { g: 'gloss', icon: '✅', title: 'Rattrapage et résultats', what: 'Si le costume ne sort pas au jeu cible, on le cherche aux jeux suivants, jusqu’au nombre de rattrapages réglé. ✅0️⃣ = gagné au jeu cible, ✅1️⃣ = au 1ᵉʳ rattrapage, ✅2️⃣ = au 2ᵉ, ✅3️⃣ = au 3ᵉ. ❌ PERDU = absent après le dernier rattrapage.' },
@@ -5118,6 +5005,42 @@ Faites-en bon usage !
       try { await api('/api/miracle-serie/reset', 'POST', {}); await refresh(); miracleSeriePage(); toast('Remis à zéro.'); } catch (e) { toast(e.message, 'error'); }
     }
 
+    // 🪄 « Miracle bot » (voir miracle-bot.js) : surveillance de canaux issue de Fusion2, avec le bot du site.
+    async function miracleBotPage() {
+      setNav('miracle-bot');
+      try { await refresh(); } catch (_) {}
+      const p = snapshot.miracleBot || {};
+      const names = { sent: 'Envoyée', uncertain: 'Envoi à vérifier', pending: 'En cours' };
+      const chRows = (p.channels || []).map(c => `<tr><td>${esc(c.title || c.id)} <small>${esc(c.id)}</small></td><td>${esc(c.phaseLabel)}</td></tr>`).join('');
+      const histRows = (p.history || []).map(h => `<tr><td>${esc(new Date(h.at).toLocaleTimeString('fr-FR'))}</td><td>${esc((p.channelTitles || {})[h.source] || h.source)}</td><td>${esc(h.text)}</td><td>${esc(names[h.status] || h.status)}${h.editNeeded ? ' · résultat en attente' : ''}</td></tr>`).join('');
+      $('#app').innerHTML = `<div class="section-head" style="padding-top:20px"><div><span class="eyebrow">Surveillance de canaux</span><h2 style="margin-top:7px">🪄 Miracle bot</h2>
+        <p class="small">Le bot du site lit les canaux dont tu donnes l’<b>ID</b>. Pour chaque canal, quand une prédiction <b>⚜️ #NUMÉRO | COSTUME | ⏳</b> se termine par une <b>perte ❌</b> ou par <b>✅3️⃣ / ✅4️⃣</b>, la <b>prédiction suivante</b> du même canal est <b>retransmise une seule fois</b> dans le canal d’envoi. Ensuite il attend son résultat : le résultat du message source est reporté sur le <b>même message</b> (jamais un second message) et aucune autre prédiction de ce canal n’est retransmise avant. ✅0️⃣, ✅1️⃣ et ✅2️⃣ ne déclenchent rien. Un envoi non confirmé est marqué « Envoi à vérifier » et n’est jamais renvoyé automatiquement.</p></div></div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="field"><label>Canaux à surveiller (un ID par ligne : -100… ou @nom, 20 au maximum)</label><textarea id="mbSources" rows="4" placeholder="-1001234567890&#10;-1009876543210">${esc((p.sources || []).join('\n'))}</textarea></div>
+          <div class="field"><label>Canal d’envoi des prédictions (différent des canaux surveillés)</label><input id="mbDestination" value="${esc(p.destination || '')}" placeholder="-1001122334455"></div>
+          <label class="check"><input id="mbEnabled" type="checkbox" ${p.enabled ? 'checked' : ''}> Activer « Miracle bot »</label>
+          <div class="toolbar" style="margin-top:12px"><button class="button small primary" onclick="saveMiracleBot()">Enregistrer</button><button class="button small ghost" onclick="testMiracleBot()">Envoyer un test</button><button class="button small danger" onclick="resetMiracleBot()">Remettre les cycles à zéro</button></div>
+          ${p.tokenSet ? '' : '<p class="small" style="color:#fbbf24">Aucun token Telegram configuré : renseigne le bot du site (page Envois / Réglages).</p>'}
+          ${p.lastError ? `<p class="small" style="color:#f87171">${esc(p.lastError)}</p>` : ''}
+          <p class="small" style="margin-top:10px">Prédictions retransmises : <b>${p.sentCount || 0}</b>. Le bot du site doit être administrateur de tous les canaux surveillés et du canal d’envoi.</p>
+        </div>
+        <div class="card" style="margin-bottom:16px"><h3>État de chaque canal</h3>${chRows ? `<table class="table"><thead><tr><th>Canal</th><th>Phase</th></tr></thead><tbody>${chRows}</tbody></table>` : '<p class="small">Aucun canal surveillé pour le moment.</p>'}</div>
+        <div class="card"><h3>Prédictions retransmises</h3>${histRows ? `<table class="table"><thead><tr><th>Heure</th><th>Canal source</th><th>Message</th><th>État</th></tr></thead><tbody>${histRows}</tbody></table>` : '<p class="small">Aucune prédiction retransmise pour le moment.</p>'}</div>`;
+    }
+    async function saveMiracleBot() {
+      try {
+        await api('/api/miracle-bot/config', 'POST', { enabled: $('#mbEnabled')?.checked, sources: val('mbSources'), destination: val('mbDestination') });
+        await refresh(); miracleBotPage(); toast('« Miracle bot » enregistré.');
+      } catch (e) { toast(e.message, 'error'); }
+    }
+    async function testMiracleBot() {
+      try { await saveMiracleBot(); const r = await api('/api/miracle-bot/test', 'POST', {}); toast(r.ok ? 'Message de test envoyé dans le canal d’envoi.' : (r.error || 'Échec')); } catch (e) { toast(e.message, 'error'); }
+    }
+    async function resetMiracleBot() {
+      if (!confirm('Remettre tous les cycles à « en attente » ? Les messages déjà retransmis ne seront pas renvoyés.')) return;
+      try { await api('/api/miracle-bot/reset', 'POST', {}); await refresh(); miracleBotPage(); toast('Cycles remis à zéro.'); } catch (e) { toast(e.message, 'error'); }
+    }
+
     // « Canal Telegram » (voir canal-telegram.js) : un canal = une stratégie ; tous formats et rattrapages uniformisés.
     function canalTelegramPage() {
       setNav('canal-telegram');
@@ -6898,7 +6821,6 @@ Faites-en bon usage !
         else if (h === '#/ai-strategies') aiStrategiesPage();
         else if (h === '#/ai-repair') await repairPage();
         else if (h === '#/ai-created') aiCreatedStrategiesPage();
-        else if (h === '#/predit') preditPage();
         else if (h === '#/after-loss') afterLossPage();
         else if (h === '#/combined') combinedPage();
         else if (h === '#/suit-streak') suitStreakPage();
@@ -6939,6 +6861,7 @@ Faites-en bon usage !
         else if (h === '#/prev-suit') prevSuitPage();
         else if (h === '#/miracle') miraclePage();
         else if (h === '#/miracle-serie') miracleSeriePage();
+        else if (h === '#/miracle-bot') miracleBotPage();
         else if (h === '#/canal-telegram') canalTelegramPage();
         else if (h === '#/vip') vipPage();
         else if (h === '#/formation') await formationPage();
@@ -6952,7 +6875,6 @@ Faites-en bon usage !
         else if (h === '#/formats') await formatsPage();
         else if (h === '#/settings') settingsPage();
         else if (h === '#/users') await usersPage();
-        else if (h === '#/deploy') await deployPage();
         else home();
       } catch(e) { $('#app').innerHTML = `<div class="notice error">${esc(e.message)}</div>`; }
       injectBack();
