@@ -64,6 +64,7 @@ Ce fichier sert de plan : une ligne par module, rangé par rôle. Chaque module 
 
 ## Boutons de prédiction automatique (déclencheurs)
 
+- `miracle-bot.js` — « 🪄 Miracle bot » (v164, partie « Surveillance des canaux » de Fusion2) : on saisit des canaux source (ID) et un canal d'envoi ; le bot du site lit les publications (`bot.js` → `channel_post` / `edited_channel_post` → `miracleBot.onPost`), une perte ❌ ou ✅3️⃣/✅4️⃣ d'un canal arme son cycle, la prédiction suivante « ⚜️ #N | costume | ⏳ » est retransmise une seule fois (réservation durable avant envoi, jamais de renvoi automatique), son résultat est reporté sur le même message du canal d'envoi ; routes `/api/miracle-bot…` dans `server.js`, page `miracleBotPage()` dans `public/index.html`.
 - `after-loss.js` — panneau « Prédiction après perte » :
 - `combined.js` — bouton « Prédiction combinée pour costume joueur » :
 - `suit-streak.js` — nouveau bouton « Série de costume » (demande admin) :

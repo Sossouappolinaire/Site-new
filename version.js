@@ -1,10 +1,12 @@
 // Numéro de version de CE ZIP : affiché sur le site (Accueil, Aide, Envois) et dans /api/version.
 // À changer à chaque nouvelle archive pour vérifier d'un coup d'œil que le bon fichier est déployé.
 module.exports = {
-  version: 'v163',
-  name: 'correctifs-base',
-  date: '2026-12-01',
+  version: 'v165',
+  name: 'menu-allege',
+  date: '2026-12-18',
   features: [
+    'v165 — Boutons « Déploiement » (carte d’accueil, aide, page) et « Prédit IA » (page restante) retirés de l’interface ; pastille « Analyseur IA » de l’accueil retirée (demande admin) ; « J’aime » n’existait déjà plus (public/index.html, version.js)',
+    'v164 — Nouveau bouton « 🪄 Miracle bot » : surveillance de canaux par ID issue de Fusion2 (avec le bot du site, sans second token) ; une perte ❌ ou ✅3️⃣/✅4️⃣ dans un canal surveillé → la prédiction suivante de ce canal est retransmise une seule fois dans le canal d’envoi, son résultat est reporté sur le même message, un cycle indépendant par canal (miracle-bot.js, bot.js, server.js, data-transfer.js, public/index.html, version.js)',
     'v163 — Boutons « Analyseur IA », « Stratégies IA » et « Prédit IA » retirés du menu, de l’accueil et de l’aide (demande admin) ; « J’aime » n’avait déjà plus de bouton (retiré en v141) (public/index.html, version.js)',
     'v162 — Boutons « après perte » : le lecteur de messages (loss-return.js parsePost) ne reconnaissait pas « #N1234 » (96 formats sur 108), les chiffres gras Unicode ni GAME=1234, et lisait « en cours » comme le costume cœur : Retour/Relance après perte, Confirmation, Miracle, Costume N-1 et Appel APK ne suivaient donc rien. Corrigé à la racine ; « Envoi après perte » / mode du jour du canal (channel-loss-gate.js) corrigés de même ; Miracle et Miracle série : UNE seule prédiction par numéro de jeu (un seul costume) ; Relance après perte et Confirmation affichent la raison d’un envoi retenu par un filtre (loss-return.js, channel-loss-gate.js, loss-relaunch.js, confirmation.js, miracle-prediction.js, miracle-serie.js, version.js)',
     'v161 — « Palier parité » : l’écart entre deux prédictions est FIXE à 3 (réglage supprimé, y compris les anciens réglages enregistrés) ; pas de prédiction pour un numéro qui ne respecte pas l’écart (parity-palier.js, public/index.html, version.js)',

@@ -51,6 +51,7 @@ const prevSuit = require('./prev-suit'); // « Costume N-1 → +n » (v93)
 const trefleMiroir = require('./trefle-miroir'); // « Trèfle ×3 » : image inverse du calcul dans un autre canal
 const miracle = require('./miracle-prediction'); // « Miracle prediction » (v129)
 const miracleSerie = require('./miracle-serie'); // « Miracle série » (v148)
+const miracleBot = require('./miracle-bot'); // « Miracle bot » (v164)
 const endDigitPredict = require('./end-digit-predict'); // « Prédiction fin de numéro » (v101)
 const parityEgalite = require('./parity-egalite'); // « Palier parité égalité »
 const parityPalier = require('./parity-palier'); // « Palier parité » (v114)
@@ -492,6 +493,7 @@ app.get('/api/state', async (req, res) => {
     trefleMiroir: trefleMiroir.status(),
     miracle: miracleView(),
     miracleSerie: miracleSerieView(),
+    miracleBot: miracleBotView(),
     canalTelegram: canalTelegram.status(),
     channelUniform: channelUniformView(channelList),
     endDigitPredict: endDigitPredict.status(),
@@ -2516,6 +2518,32 @@ app.post('/api/miracle-serie/test', async (req, res) => {
   res.status(r.ok ? 200 : 400).json(r);
 });
 app.post('/api/miracle-serie/reset', (req, res) => { miracleSerie.resetStats(); res.json(miracleSerieView()); });
+
+// « 🪄 Miracle bot » (voir miracle-bot.js) : surveille des canaux (ID) avec le bot du site et retransmet la prédiction qui suit une perte / ✅3️⃣ / ✅4️⃣.
+function miracleBotView() { return miracleBot.status(); }
+app.get('/api/miracle-bot', (req, res) => res.json(miracleBotView()));
+app.post('/api/miracle-bot/config', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const sources = b.sources !== undefined ? lossRelaunch.parseChannels(b.sources).map(String) : [];
+    const dest = b.destination !== undefined ? lossRelaunch.parseChannels(b.destination).map(String) : [];
+    const old = miracleBot.config();
+    const changed = (b.sources !== undefined && sources.join() !== old.sources.join()) || (b.destination !== undefined && (dest[0] || '') !== old.destination);
+    miracleBot.configure(b); // contrôle de forme d'abord (erreur claire) ; le contrôle Telegram ne porte que sur ce qui change
+    if (changed && botStatus().tokenSet) {
+      try {
+        for (const id of [...miracleBot.config().sources, miracleBot.config().destination].filter(Boolean)) {
+          const check = await resolveChat(id);
+          if (!check.ok) throw new Error(`Canal ${id} : ${check.error}`);
+          if (check.chat && check.chat.title) miracleBot.setChannelTitle(id, check.chat.title);
+        }
+      } catch (e) { try { miracleBot.configure({ ...old, enabled: false }); } catch (_) { /* ancien réglage vide */ } throw e; } // canal refusé : on revient à l'ancien réglage
+    }
+    res.json({ ok: true, miracleBot: miracleBotView() });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/miracle-bot/test', async (req, res) => { const r = await miracleBot.test(); res.status(r.ok ? 200 : 400).json(r); });
+app.post('/api/miracle-bot/reset', (req, res) => { miracleBot.resetCycles(); res.json(miracleBotView()); });
 
 // « Canal Telegram » (voir canal-telegram.js) : un canal = une stratégie, nommée comme le canal. Toutes les prédictions publiées dans
 // ce canal, quel que soit leur format ou leur rattrapage annoncé, sont lues de la même façon et vérifiées avec UN rattrapage unique.

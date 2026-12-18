@@ -32,6 +32,7 @@ const prevSuit = require('./prev-suit'); // « Costume N-1 → +n » (v93)
 const trefleMiroir = require('./trefle-miroir'); // « Trèfle ×3 » : image inverse du calcul dans un autre canal
 const miracle = require('./miracle-prediction'); // « Miracle prediction » (v129)
 const miracleSerie = require('./miracle-serie'); // « Miracle série » (v148)
+const miracleBot = require('./miracle-bot'); // « Miracle bot » (v164) : surveillance de canaux issue de Fusion2
 const parityEgalite = require('./parity-egalite'); // « Palier parité égalité » : 2e taux quand deux taux faibles sont égaux
 const distributionFaible = require('./distribution-faible'); // « Distribution faible » : distribution au taux le plus faible du Compte distribution (v125)
 const parityPalier = require('./parity-palier'); // « Palier parité » : costume au plus faible pourcentage du palier du Compte parité (v114)
@@ -534,6 +535,7 @@ function wire(b) {
     try { confirmation.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
     try { apkCall.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
     try { canalTelegram.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
+    try { miracleBot.onPost(m); } catch (_) { /* suivi seulement */ }
     const cmd = parsePredictionControlCommand(m.text);
     if (cmd) {
       const reply = runPredictionControlCommand(cmd, `canal « ${m.chat.title || m.chat.id} »`, m.chat);
@@ -560,6 +562,8 @@ function wire(b) {
     try { if (m && m.text) { rememberChannel(m.chat); bestWeakTop.onChannelPost(m.chat, m.text, { edited: true }); } } catch (_) { /* détection seulement */ }
     // « Canal Telegram » : une prédiction déjà lue n'est jamais recomptée (clé canal + jeu + costume) ; une publication éditée rattrape seulement une lecture manquée
     try { if (m && m.text) canalTelegram.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
+    // « Miracle bot » : le résultat ajouté au message source est reporté sur le MÊME message du canal d'envoi (voir miracle-bot.js)
+    try { if (m) miracleBot.onPost(m, { edited: true }); } catch (_) { /* suivi seulement */ }
   });
 
   // « Écrire au bot » : tout message texte envoyé en privé qui n'est PAS une
@@ -2228,6 +2232,8 @@ async function tick() {
       Promise.resolve(miracle.tick()),
       // « Miracle série » : série de prédictions après une perte, jusqu'à ✅1️⃣ / ✅2️⃣ de la stratégie (voir miracle-serie.js)
       Promise.resolve(miracleSerie.tick()),
+      // « Miracle bot » : réessai des modifications de résultat non confirmées (voir miracle-bot.js)
+      Promise.resolve(miracleBot.tick()),
       // « Canal Telegram » : vérification uniforme des prédictions lues dans chaque canal-stratégie (voir canal-telegram.js)
       Promise.resolve(canalTelegram.tick()),
       // « Prédiction fin de numéro » : meilleur costume du joueur, repli faible + inverse si le meilleur ne valide pas (voir end-digit-predict.js)
@@ -2451,6 +2457,7 @@ async function applyDbConfigs() {
   await trefleMiroir.restoreFromDb();
   await miracle.restoreFromDb();
   await miracleSerie.restoreFromDb();
+  await miracleBot.restoreFromDb();
   await canalTelegram.restoreFromDb();
   await channelUniform.restoreFromDb();
   await endDigitPredict.restoreFromDb();
@@ -2553,6 +2560,8 @@ async function startLoop() {
   miracle.setAdminId(() => state.adminId);
   miracleSerie.restore();
   miracleSerie.setSender(senderFor);
+  miracleBot.restore();
+  miracleBot.setSender(senderFor);
   canalTelegram.restore();
   channelUniform.restore();
   endDigitPredict.restore();
