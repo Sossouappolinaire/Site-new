@@ -1741,8 +1741,8 @@ const trefleTrio = {
 // 20) Costume dominant sur 5 jeux → costume lié à +n (demande admin, v169)
 // ---------------------------------------------------------------------------
 // On lit la main du JOUEUR uniquement, sur les 5 derniers jeux TERMINÉS (le jeu
-// qui vient de finir + les 4 précédents). On compte les cartes par costume : si un
-// costume est seul en tête (le plus de cartes), il est « dominant » et on prédit
+// qui vient de finir + les 4 précédents). On compte les costumes UNE fois par jeu (un costume doublé dans la main du joueur compte 1) : si un
+// costume est seul en tête (le plus de jeux), il est « dominant » et on prédit
 // le costume qui lui est associé sur le jeu déclencheur + n (n = décalage, 2 par
 // défaut) :
 //   ❤️ dominant → ♠️     ♠️ dominant → ❤️     ♣️ dominant → ♦️     ♦️ dominant → ♣️
@@ -1761,7 +1761,8 @@ function dominant5Of(gamesMap, lastNumber) {
     if (!g || !g.finished || g.complete === false) return { ok: false, why: `jeu #N${n} manquant ou incomplet` };
     const ps = suitsOf(g.playerSuits);
     if (ps.length < 2) return { ok: false, why: `main du joueur illisible au jeu #N${n}` };
-    for (const su of ps) if (count[su] != null) count[su] += 1;
+    // comptage « vote » : un costume compte UNE seule fois par jeu, même s'il sort sur 2 cartes de la main du joueur (♦️♦️❤️ → 1♦️ + 1❤️) ; il compte à nouveau au jeu suivant
+    for (const su of new Set(ps)) if (count[su] != null) count[su] += 1;
     numbers.push(n);
   }
   const values = Object.values(count).sort((a, b) => b - a);
@@ -1774,8 +1775,8 @@ const dominantJoueur5 = {
   key: 'dominantJoueur5',
   name: 'Costume dominant (5 jeux, joueur)',
   about:
-    "Lit la main du JOUEUR uniquement sur les 5 derniers jeux terminés et compte les cartes " +
-    "par costume. Si un costume est seul en tête, il est dominant et on prédit le costume lié " +
+    "Lit la main du JOUEUR uniquement sur les 5 derniers jeux terminés et compte chaque costume " +
+    "UNE seule fois par jeu (un costume qui sort deux fois dans la main du joueur compte 1, il recompte au jeu suivant). Si un costume est seul en tête, il est dominant et on prédit le costume lié " +
     "sur le jeu + décalage (+2 par défaut) : ❤️ → ♠️, ♠️ → ❤️, ♣️ → ♦️, ♦️ → ♣️. Égalité en tête : " +
     "pas de prédiction. Le bot attend la fin du jeu avant de compter et la vérification de la " +
     "prédiction précédente (rattrapages compris) avant d'en lancer une nouvelle. Format, canal, " +
