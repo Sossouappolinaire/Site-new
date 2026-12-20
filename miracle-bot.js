@@ -74,7 +74,7 @@ let running = false;       // un contrôle / une action à la fois (comme Fusion
 // ── lecture d'un message (format Fusion2) ───────────────────────────────────────────────────────────────────────────────
 function parsePrediction(text) {
   if (typeof text !== 'string') return null;
-  const clean = text.replace(/\uFE0F/g, '');
+  const clean = text.replace(/[\uFE0E\uFE0F]/g, '').replace(/([#№])\s*[NＮ]\s*(?=\d)/giu, '$1');
   const match = clean.match(/^\s*(?:[⚜🔱🎯🔮]\s*)?[#№]\s*(\d+)\s*[|｜:\-–]\s*([♦♥❤♠♣])\s*[|｜:\-–]?\s*(.*?)\s*$/u);
   if (!match) return parseLoose(clean);
   const target = Number(match[1]);
@@ -88,7 +88,7 @@ function parsePrediction(text) {
 }
 // Lecture tolérante : canaux dont la présentation diffère (texte autour, autre ordre…). Il faut un numéro « #N », un costume et UN seul état.
 function parseLoose(clean) {
-  const num = clean.match(/#\s*(\d{1,6})/u); const suit = clean.match(/[♦♥❤♠♣]/u);
+  const num = clean.match(/[#№]\s*(\d{1,6})(?!\d)/u); const suit = clean.match(/[♦♥❤♠♣]/u);
   if (!num || !suit) return null;
   const win = /✅|✔|🟢/u.test(clean); const lose = /❌|✖|🔴|🚫/u.test(clean);
   if (win && lose) return null;
@@ -203,7 +203,7 @@ async function announce(channel) {
   persist();
   for (const item of a.items) {
     try { const r = await call('sendMessage', { chat_id: item.chatId, text: a.text }); item.messageId = r.message_id; item.status = 'sent'; }
-    catch (_) { item.status = 'uncertain'; }
+    catch (e) { item.status = 'uncertain'; item.error = e.message; m.error = 'Annonce non confirmée dans ' + item.chatId + ' : ' + e.message; }
     persist();
   }
 }
@@ -258,7 +258,7 @@ async function sendPrivate(text, extra = {}) {
 }
 function notifyTrigger(source, label, reached) {
   const n = normalizeNotify(m.notify); if (!n.chatId || !n.triggers) return;
-  sendPrivate(`🎯 Configuration trouvée\n📡 ${channelLabel(source)}\n${label} → ${reached} atteint.\nAnnonce envoyée ; la prochaine prédiction de ce canal sera envoyée.`).catch(() => {});
+  sendPrivate(`🎯 Configuration trouvée\n📡 ${channelLabel(source)}\n${label} → ${reached} atteint.\nDéclencheur atteint ; la prochaine prédiction de ce canal sera envoyée. Consulte la page Miracle bot pour vérifier l’envoi de l’annonce.`).catch(() => {});
 }
 function notifyProposal(p) {
   const n = normalizeNotify(m.notify); if (!n.chatId || !n.proposals) return;
@@ -442,11 +442,11 @@ async function processPost(post) {
   persist(); // réservation durable AVANT l'envoi : jamais de renvoi automatique après une incertitude réseau
   for (const t of record.targets) {
     try { const result = await call('sendMessage', sendPayload(t.chatId, out)); t.messageId = result.message_id; t.status = 'sent'; m.sentCount = (m.sentCount || 0) + 1; m.lastAt = Date.now(); }
-    catch (_) { t.status = 'uncertain'; }
+    catch (e) { t.status = 'uncertain'; t.error = e.message; }
     persist();
   }
   record.status = record.targets.every((t) => t.status === 'sent') ? 'sent' : 'uncertain'; persist();
-  if (record.status !== 'sent') m.error = 'Envoi non confirmé dans au moins un canal (« Envoi à vérifier ») : aucun renvoi automatique pour éviter un doublon.';
+  if (record.status !== 'sent') m.error = 'Envoi non confirmé (« Envoi à vérifier ») : ' + record.targets.filter((t) => t.status !== 'sent').map((t) => t.chatId + ' : ' + t.error).join(' ; ') + ' Aucun renvoi automatique pour éviter un doublon.';
   queueAnnouncementDeletion(channel); persist();
   await flushDeletions();
 }
@@ -506,8 +506,8 @@ async function pollMonitor() {
 
 async function monitorTick() {
   if (running) return; running = true;
-  try { m.error = ''; await pollMonitor(); }
-  catch (e) { m.error = e.message; persist(); }
+  try { await pollMonitor(); m.pollError = ''; persist(); }
+  catch (e) { m.pollError = e.message; persist(); }
   finally { running = false; }
 }
 
@@ -654,12 +654,12 @@ async function activate() {
   for (const id of Object.keys(m.channels || {})) { const c = m.channels[id]; if (c && c.phase !== 'waiting') { c.phase = 'waiting'; c.awaitingMessageId = null; } }
   m.enabled = true; m.error = ''; persist();
 }
-async function start() { await busy(); running = true; try { await activate(); } finally { running = false; } }
+async function start() { await busy(); running = true; try { if (m.enabled && m.primed) { await verifyMonitor(); return; } await activate(); } finally { running = false; } }
 async function stop() { await busy(); m.enabled = false; persist(); }
 const ruleLabel = (id) => { const r = ruleOf(id); return RULE_KEYS.map((k) => `${RULE_NAMES[k]} ${r[k]}${r[k] ? '' : ' (non utilisé)'}`).join(' · '); };
 const channelLabel = (id) => (m.channelTitles[id] ? `${m.channelTitles[id]} (${id})` : id);
 function testText() {
-  return ['⚜️ Miracle bot · connexion confirmée.', m.enabled ? '🟢 Surveillance ACTIVE.' : '⏸️ Surveillance EN PAUSE : rien ne sera annoncé ni envoyé tant que tu n’as pas cliqué sur « Activer ».', '', '📡 Canaux surveillés :', ...m.sources.map((id) => `• ${channelLabel(id)}`), '', '📤 Canaux d’envoi des prédictions :', ...m.destinations.map((id) => `• ${channelLabel(id)}`), '', `🎨 Format : ${m.format ? m.format : 'message du canal tel quel'}${m.format ? ` · Rattrapages : ${m.maxR}` : ''}`, '', '🎯 Configuration de chaque canal surveillé (0 = non utilisé · 1 = dès le 1er trouvé · 2 = attend le 2e…) :', ...m.sources.map((id) => `• ${channelLabel(id)}\n   ${ruleLabel(id)}`), '', m.notify && m.notify.chatId ? '🔔 Chat privé : les configurations trouvées te seront signalées ici.' : '🔕 Chat privé non renseigné : aucune notification privée.'].join('\n');
+  return ['⚜️ Miracle bot · droits et envoi confirmés (la réception reste à vérifier).' , m.enabled ? '🟢 Surveillance ACTIVE.' : '⏸️ Surveillance EN PAUSE : rien ne sera annoncé ni envoyé tant que tu n’as pas cliqué sur « Activer ».', '', 'ℹ️ Ce test confirme les droits et l’envoi, pas la réception. Publie un nouveau message dans chaque canal source après activation et vérifie le compteur « Lecture » sur le site.', '', '📡 Canaux surveillés :', ...m.sources.map((id) => `• ${channelLabel(id)}`), '', '📤 Canaux d’envoi des prédictions :', ...m.destinations.map((id) => `• ${channelLabel(id)}`), '', `🎨 Format : ${m.format ? m.format : 'message du canal tel quel'}${m.format ? ` · Rattrapages : ${m.maxR}` : ''}`, '', '🎯 Configuration de chaque canal surveillé (0 = non utilisé · 1 = dès le 1er trouvé · 2 = attend le 2e…) :', ...m.sources.map((id) => `• ${channelLabel(id)}\n   ${ruleLabel(id)}`), '', m.notify && m.notify.chatId ? '🔔 Chat privé : les configurations trouvées te seront signalées ici.' : '🔕 Chat privé non renseigné : aucune notification privée.'].join('\n');
 }
 async function test() {
   await busy(); running = true;
@@ -687,7 +687,7 @@ const PHASES = { waiting: 'En attente d’un résultat à compter', armed: 'Proc
 function status() {
   return {
     ...config(), format: m.format || 0, maxR: m.maxR != null ? m.maxR : DEFAULT_MAX_R, formatCount: fmt.FORMAT_COUNT, preview: previewOf(),
-    tokenSet: !!m.token, sentCount: m.sentCount || 0, lastAt: m.lastAt || null, lastError: m.error || null, checked: m.checked, running,
+    tokenSet: !!m.token, sentCount: m.sentCount || 0, lastAt: m.lastAt || null, lastError: m.pollError || m.error || null, checked: m.checked, running,
     channelTitles: m.channelTitles, destinationRows: m.destinations.map((id) => ({ id, title: m.channelTitles[id] || '' })),
     channels: m.sources.map((id) => {
       const ch = m.channels[id] || {}; const gap = maxGap(ch);
