@@ -32,6 +32,9 @@ const DEFAULT_RULE = { mode: 'perte', losses: 1, rattrapage: 2 };   // 1 perte d
 const SOURCES_MAX = 20;
 const HISTORY_MAX = 2000;
 const RESULTS_MAX = 2000;
+const HIST_MAX = 600;            // résultats lus par canal, gardés pour l'analyse intelligente
+const PROPOSALS_KEEP = 30;       // propositions traitées (acceptées / refusées) gardées en historique
+const DEFAULT_AI = { enabled: true, onLoss: true, onRattrapage: 3, every: 20, minSamples: 8, margin: 5 };
 
 const DEFAULT_MESSAGES = {
   STAKES: 5,
@@ -57,7 +60,7 @@ const DEFAULT_MESSAGES = {
 const MESSAGES = { ...DEFAULT_MESSAGES, ...(seed.MESSAGES || {}) };
 
 const initial = () => ({
-  token: '', sources: [], destinations: [], format: 0, maxR: DEFAULT_MAX_R, rules: {}, enabled: false, offset: 0, primed: false, channels: {}, history: [],
+  token: '', sources: [], destinations: [], format: 0, maxR: DEFAULT_MAX_R, rules: {}, ai: { ...DEFAULT_AI }, proposals: [], enabled: false, offset: 0, primed: false, channels: {}, history: [],
   error: '', checked: null, deletions: [], lastConseil: undefined, autoStarted: false, channelTitles: {},
 });
 let m = initial();
@@ -67,7 +70,7 @@ let running = false;       // un contrôle / une action à la fois (comme Fusion
 function parsePrediction(text) {
   if (typeof text !== 'string') return null;
   const clean = text.replace(/\uFE0F/g, '');
-  const match = clean.match(/^\s*⚜\s*#\s*(\d+)\s*\|\s*([♦♥❤♠♣])\s*\|\s*(.*?)\s*$/u);
+  const match = clean.match(/^\s*(?:[⚜🔱🎯🔮]\s*)?[#№]\s*(\d+)\s*[|｜:\-–]\s*([♦♥❤♠♣])\s*[|｜:\-–]?\s*(.*?)\s*$/u);
   if (!match) return null;
   const target = Number(match[1]);
   if (!Number.isSafeInteger(target) || target < 1) return null;
@@ -198,6 +201,111 @@ async function flushDeletions() {
   m.deletions = keep; persist();
 }
 
+// ── configuration intelligente : propose une nouvelle règle de déclenchement, JAMAIS appliquée sans validation de l'administrateur ──────
+function normalizeAi(a) {
+  const x = a && typeof a === 'object' ? a : {};
+  return {
+    enabled: x.enabled !== false,
+    onLoss: x.onLoss !== false,
+    onRattrapage: clampInt(x.onRattrapage, 0, 9, DEFAULT_AI.onRattrapage),   // 0 = désactivé
+    every: clampInt(x.every, 0, 200, DEFAULT_AI.every),                       // 0 = désactivé
+    minSamples: clampInt(x.minSamples, 3, 100, DEFAULT_AI.minSamples),
+    margin: clampInt(x.margin, 1, 50, DEFAULT_AI.margin),
+  };
+}
+const aiOf = () => normalizeAi(m.ai);
+// un résultat du canal source (✅ de rang N ou ❌), enregistré une seule fois
+function recordResult(channel, post, parsed) {
+  if (parsed.status === 'pending') return false;
+  const key = post.message_id + ':' + parsed.status + ':' + parsed.rank;
+  channel.hkeys = channel.hkeys || [];
+  if (channel.hkeys.includes(key)) return false;
+  channel.hkeys.push(key); if (channel.hkeys.length > 200) channel.hkeys.splice(0, channel.hkeys.length - 200);
+  channel.hist = channel.hist || [];
+  channel.hist.push(parsed.status === 'lost' ? -1 : (parsed.rank || 0));   // -1 = perte ❌, sinon rang du ✅ (0 = direct)
+  if (channel.hist.length > HIST_MAX) channel.hist.splice(0, channel.hist.length - HIST_MAX);
+  channel.sinceEval = (channel.sinceEval || 0) + 1;
+  return true;
+}
+// rejoue l'historique du canal avec une règle : à chaque déclenchement, la prédiction suivante est « envoyée » et jugée
+function simulateRule(hist, rule, maxR) {
+  let n = 0; let wins = 0; let lossCount = 0;
+  for (let i = 0; i < hist.length; i++) {
+    const o = hist[i];
+    let trigger;
+    if (rule.mode === 'rattrapage') trigger = o === -1 || o >= rule.rattrapage;
+    else { const loss = o === -1 || STOP_RANKS.includes(o); lossCount = loss ? lossCount + 1 : 0; trigger = lossCount >= rule.losses; }
+    if (!trigger) continue;
+    lossCount = 0;
+    if (i + 1 >= hist.length) break;
+    const next = hist[i + 1]; n++; if (next !== -1 && next <= maxR) wins++;
+    i++;   // la prédiction envoyée est consommée
+  }
+  return { n, wins, rate: n ? Math.round((wins / n) * 1000) / 10 : 0 };
+}
+const ruleKey = (r) => (r.mode === 'rattrapage' ? 'R' + r.rattrapage : 'P' + r.losses);
+const ruleText = (r) => (r.mode === 'rattrapage' ? `rattrapage ${r.rattrapage} ou plus (ou perte)` : r.losses === 1 ? '1 perte' : `${r.losses} pertes de suite`);
+function bestRuleFor(source, hist) {
+  const ai = aiOf(); const maxR = m.format ? (m.maxR != null ? m.maxR : DEFAULT_MAX_R) : MAX_R_LIMIT;
+  const cur = ruleOf(source); const curStats = simulateRule(hist, cur, maxR);
+  const cands = [];
+  for (let k = 1; k <= 5; k++) cands.push({ mode: 'perte', losses: k, rattrapage: cur.rattrapage }, { mode: 'rattrapage', losses: cur.losses, rattrapage: Math.min(k + 1, RATTRAPAGE_MAX) });
+  let best = null;
+  for (const c of cands) {
+    if (ruleKey(c) === ruleKey(cur)) continue;
+    const st = simulateRule(hist, c, maxR);
+    if (st.n < ai.minSamples) continue;
+    if (!best || st.rate > best.stats.rate || (st.rate === best.stats.rate && st.n > best.stats.n)) best = { rule: normalizeRule(c), stats: st };
+  }
+  return { cur, curStats, best, maxR };
+}
+function smartAfterResult(source, channel, parsed, sentNow) {
+  const ai = aiOf(); if (!ai.enabled) return;
+  let reason = null;
+  if (sentNow && ai.onLoss && (parsed.status === 'lost' || (parsed.status === 'won' && (parsed.rank || 0) > (m.format ? (m.maxR != null ? m.maxR : DEFAULT_MAX_R) : MAX_R_LIMIT)))) reason = 'perte sur une prédiction envoyée';
+  else if (sentNow && ai.onRattrapage && parsed.status === 'won' && (parsed.rank || 0) >= ai.onRattrapage) reason = `rattrapage ${parsed.rank} sur une prédiction envoyée`;
+  else if (ai.every && (channel.sinceEval || 0) >= ai.every) reason = `analyse périodique (${ai.every} résultats lus)`;
+  if (reason) evaluateChannel(source, channel, reason);
+}
+function evaluateChannel(source, channel, reason) {
+  channel.sinceEval = 0;
+  const hist = channel.hist || []; const ai = aiOf();
+  if (hist.length < ai.minSamples * 3) return null;
+  const { cur, curStats, best } = bestRuleFor(source, hist);
+  if (!best || best.stats.rate < curStats.rate + ai.margin) return null;   // pas d'amélioration nette : aucune proposition
+  m.proposals = m.proposals || [];
+  const pending = m.proposals.find((x) => x.source === source && x.status === 'pending');
+  const rejected = m.proposals.find((x) => x.source === source && x.status === 'rejected' && x.ruleKey === ruleKey(best.rule) && hist.length - (x.histLen || 0) < 40);
+  if (rejected) return null;   // refusée récemment : pas de nouvelle proposition identique avant 40 nouveaux résultats
+  if (pending && pending.ruleKey === ruleKey(best.rule)) { pending.proposedStats = best.stats; pending.currentStats = curStats; pending.reason = reason; pending.at = new Date().toISOString(); persist(); return pending; }
+  if (pending) { pending.status = 'replaced'; pending.decidedAt = new Date().toISOString(); }
+  const proposal = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), source, at: new Date().toISOString(), reason, status: 'pending', current: cur, proposed: best.rule, ruleKey: ruleKey(best.rule), currentStats: curStats, proposedStats: best.stats, histLen: hist.length };
+  m.proposals.unshift(proposal);
+  const keep = m.proposals.filter((x) => x.status === 'pending'); const done = m.proposals.filter((x) => x.status !== 'pending').slice(0, PROPOSALS_KEEP);
+  m.proposals = [...keep, ...done].sort((a, b) => (a.at < b.at ? 1 : -1));
+  persist(); return proposal;
+}
+// décision de l'administrateur : seule une acceptation applique la nouvelle règle
+async function decideProposal(input = {}) {
+  await busy();
+  const p = (m.proposals || []).find((x) => x.id === String(input.id) && x.status === 'pending');
+  if (!p) throw new Error('Proposition introuvable ou déjà traitée.');
+  if (input.decision === 'accept') {
+    if (!m.sources.includes(p.source)) throw new Error('Ce canal n’est plus surveillé.');
+    m.rules = m.rules || {}; m.rules[p.source] = normalizeRule(p.proposed);
+    if (m.channels[p.source]) { m.channels[p.source].lossCount = 0; }
+    p.status = 'accepted';
+  } else if (input.decision === 'reject') p.status = 'rejected';
+  else throw new Error('Décision invalide.');
+  p.decidedAt = new Date().toISOString(); p.histLen = (m.channels[p.source] && m.channels[p.source].hist || []).length;
+  persist(); return { decided: p.status };
+}
+async function analyzeNow() {   // bouton « Analyser maintenant » : même analyse, à la demande
+  await busy(); let found = 0;
+  for (const id of m.sources) { const ch = m.channels[id]; if (ch && evaluateChannel(id, ch, 'analyse demandée par l’administrateur')) found++; }
+  return { found };
+}
+
 // ── traitement d'une publication ────────────────────────────────────────────────────────────────────────────────────────
 // modifie, sur le MÊME message de chaque canal d'envoi, le texte de la prédiction retransmise (résultat ajouté au message source)
 async function retryEdits(record) {
@@ -211,6 +319,12 @@ async function processPost(post) {
   const source = sourceId(post, m.sources);
   const text = post.text != null ? post.text : post.caption;
   const parsed = parsePrediction(text);
+  if (source) {   // diagnostic : le canal est bien lu ? ses messages sont-ils reconnus ?
+    const ch0 = m.channels[source] || (m.channels[source] = { phase: 'waiting', lastMessageId: 0, lastTarget: null });
+    ch0.seen = (ch0.seen || 0) + 1; ch0.lastSeenAt = Date.now();
+    if (!parsed) { ch0.unreadable = (ch0.unreadable || 0) + 1; ch0.lastUnreadable = typeof text === 'string' ? text.slice(0, 80) : '(sans texte)'; }
+    else ch0.unreadable = 0;
+  }
   if (!source || !parsed || !Number.isInteger(post.message_id)) return;
   if (post.chat && post.chat.title) m.channelTitles[source] = String(post.chat.title).slice(0, 120);
   const channel = m.channels[source] || (m.channels[source] = { phase: 'waiting', lastMessageId: 0, lastTarget: null });
@@ -223,6 +337,9 @@ async function processPost(post) {
   const fresh = post.message_id > channel.lastMessageId;
   if (fresh) channel.lastMessageId = post.message_id;
   trackGap(channel, post, parsed, fresh);
+  const sentNow = !!m.history.find((h) => h.source === source && h.sourceMessageId === post.message_id);
+  const recorded = recordResult(channel, post, parsed);
+  if (recorded) { try { smartAfterResult(source, channel, parsed, sentNow); } catch (_) { /* analyse seulement */ } }
   if (!m.enabled) {
     if (parsed.status !== 'pending' && channel.phase === 'verifying' && post.message_id === channel.awaitingMessageId) { channel.phase = 'waiting'; channel.awaitingMessageId = null; }
     persist(); return;
@@ -338,15 +455,27 @@ async function autoStart() {
 }
 
 // ── actions (routes du site) ────────────────────────────────────────────────────────────────────────────────────────────
-function busy() { if (running) { const e = new Error('Contrôle en cours. Réessayez dans quelques secondes.'); e.status = 409; throw e; } }
+// Les actions (enregistrer, tester, activer…) attendent la fin du contrôle en cours (lecture des canaux toutes les 2 s) au lieu d'échouer :
+// avant, « Contrôle en cours » bloquait souvent l'enregistrement des canaux, car la lecture occupe le verrou presque en permanence.
+async function busy() {
+  const t0 = Date.now();
+  while (running) {
+    if (Date.now() - t0 > 20000) { const e = new Error('Contrôle Telegram trop long. Réessayez dans quelques secondes.'); e.status = 409; throw e; }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 function parseIds(value) {
   const list = Array.isArray(value) ? value : String(value == null ? '' : value).split(/[\s,;]+/);
   const out = [];
   for (const raw of list) { let t = String(raw == null ? '' : raw).trim(); if (!t) continue; t = t.replace(/^https?:\/\/t\.me\//i, '@'); if (!out.includes(t)) out.push(t); }
   return out;
 }
-function configure(input = {}) {
-  busy();
+async function configure(input = {}) {
+  await busy();
+  running = true;   // la lecture des canaux est suspendue pendant l'enregistrement
+  try { return await configureLocked(input); } finally { running = false; }
+}
+async function configureLocked(input = {}) {
   const sources = input.sources !== undefined ? parseIds(input.sources) : m.sources;
   const destinations = input.destinations !== undefined || input.destination !== undefined ? parseIds(input.destinations !== undefined ? input.destinations : input.destination) : m.destinations;
   if (!sources.length || sources.length > SOURCES_MAX || sources.some((id) => !validChannel(id)) || !destinations.length || destinations.length > SOURCES_MAX || destinations.some((id) => !validChannel(id))) throw new Error('Utilisez entre 1 et 20 canaux à surveiller et entre 1 et 20 canaux d’envoi valides (-100… ou @nom).');
@@ -383,24 +512,38 @@ function configure(input = {}) {
     } else rules[id] = ruleOf(id);
     if (JSON.stringify(rules[id]) !== JSON.stringify(ruleOf(id))) ruleChanged.push(id);
   }
+  let ai = m.ai || { ...DEFAULT_AI };
+  if (input.ai && typeof input.ai === 'object') ai = normalizeAi({ ...ai, ...input.ai });
   const changed = token !== m.token || destinations.join() !== m.destinations.join() || sources.join() !== m.sources.join();
-  if (changed) m = { ...initial(), token, sources, destinations, format, maxR, rules, history: m.history, channelTitles: m.channelTitles, sentCount: m.sentCount, lastAt: m.lastAt, autoStarted: true }; // nouveaux canaux / token : pause, à tester puis réactiver
-  else {
-    m.format = format; m.maxR = maxR; m.rules = rules;
+  let paused = false;
+  if (changed) {
+    const wasEnabled = m.enabled;
+    const keepChannels = {};   // canaux conservés : on garde leur historique de résultats (analyse intelligente) mais on repart en « attente »
+    if (token === m.token) for (const id of sources) { const o = m.channels[id]; if (o) keepChannels[id] = { phase: 'waiting', lastMessageId: 0, lastTarget: null, hist: o.hist || [], hkeys: o.hkeys || [], gaps: o.gaps || [], lastPredAt: o.lastPredAt, seen: o.seen || 0, unreadable: 0 }; }
+    const proposals = (m.proposals || []).filter((x) => sources.includes(x.source));
+    m = { ...initial(), token, sources, destinations, format, maxR, rules, ai, proposals, channels: keepChannels, history: m.history, channelTitles: m.channelTitles, sentCount: m.sentCount, lastAt: m.lastAt, autoStarted: true };
+    persist();
+    // Si la surveillance était active, on revérifie les nouveaux canaux et on la relance : plus besoin de tester puis réactiver à la main.
+    if (wasEnabled) {
+      try { await verifyMonitor(); m.enabled = true; m.error = ''; persist(); }
+      catch (e) { m.error = e.message; persist(); paused = true; }
+    } else paused = true;
+  } else {
+    m.format = format; m.maxR = maxR; m.rules = rules; m.ai = ai;
     for (const id of ruleChanged) if (m.channels[id]) m.channels[id].lossCount = 0; // règle modifiée : le compte de pertes repart à zéro
   }
   persist();
-  return { paused: changed };
+  return { paused };
 }
-async function start() { busy(); running = true; try { await verifyMonitor(); m.enabled = true; m.error = ''; persist(); } finally { running = false; } }
-function stop() { busy(); m.enabled = false; persist(); }
+async function start() { await busy(); running = true; try { await verifyMonitor(); m.enabled = true; m.error = ''; persist(); } finally { running = false; } }
+async function stop() { await busy(); m.enabled = false; persist(); }
 const ruleLabel = (id) => { const r = ruleOf(id); return r.mode === 'rattrapage' ? `après un rattrapage ${r.rattrapage} ou plus (ou une perte)` : r.losses === 1 ? 'après 1 perte' : `après ${r.losses} pertes de suite`; };
 const channelLabel = (id) => (m.channelTitles[id] ? `${m.channelTitles[id]} (${id})` : id);
 function testText() {
   return ['⚜️ Miracle bot · connexion confirmée.', '', '📡 Canaux surveillés :', ...m.sources.map((id) => `• ${channelLabel(id)}`), '', '📤 Canaux d’envoi des prédictions :', ...m.destinations.map((id) => `• ${channelLabel(id)}`), '', `🎨 Format : ${m.format ? m.format : 'message du canal tel quel'}${m.format ? ` · Rattrapages : ${m.maxR}` : ''}`, '', '🎯 Déclencheur de chaque canal surveillé :', ...m.sources.map((id) => `• ${channelLabel(id)} — ${ruleLabel(id)}`)].join('\n');
 }
 async function test() {
-  busy(); running = true;
+  await busy(); running = true;
   try {
     await verifyMonitor();
     const text = testText(); const failed = [];
@@ -408,7 +551,7 @@ async function test() {
     if (failed.length) throw new Error('Message de test non envoyé dans : ' + failed.join(' ; '));
   } finally { running = false; }
 }
-function resetCycles() { busy(); m.channels = {}; m.error = ''; persist(); }
+async function resetCycles() { await busy(); m.channels = {}; m.error = ''; persist(); }
 const config = () => ({ enabled: m.enabled, sources: [...m.sources], destinations: [...m.destinations] });
 function setChannelTitle() { /* les titres sont lus par la vérification Telegram */ }
 
@@ -430,8 +573,11 @@ function status() {
       const rule = ruleOf(id); const phase = ch.phase || 'waiting';
       let phaseLabel = PHASES[phase];
       if (phase === 'waiting') phaseLabel = rule.mode === 'rattrapage' ? `En attente d’un rattrapage ${rule.rattrapage} ou plus (ou d’une perte)` : rule.losses === 1 ? PHASES.waiting : `En attente de ${rule.losses} pertes de suite (${Math.min(ch.lossCount || 0, rule.losses)}/${rule.losses})`;
-      return { id, title: m.channelTitles[id] || '', phase, phaseLabel, rule, lossCount: ch.lossCount || 0, maxGapSeconds: gap, maxGapLabel: gap === null ? '' : formatDuration(gap) };
+      return { id, title: m.channelTitles[id] || '', phase, phaseLabel, rule, lossCount: ch.lossCount || 0, maxGapSeconds: gap, maxGapLabel: gap === null ? '' : formatDuration(gap), seen: ch.seen || 0, unreadable: ch.unreadable || 0, lastUnreadable: ch.lastUnreadable || '', lastSeenAt: ch.lastSeenAt || null, resultsKnown: (ch.hist || []).length };
     }),
+    ai: aiOf(),
+    proposals: (m.proposals || []).slice(0, 40).map((x) => ({ id: x.id, source: x.source, title: m.channelTitles[x.source] || '', at: x.at, decidedAt: x.decidedAt || null, reason: x.reason, status: x.status, current: x.current, proposed: x.proposed, currentLabel: ruleText(x.current), proposedLabel: ruleText(x.proposed), currentStats: x.currentStats, proposedStats: x.proposedStats })),
+    proposalsPending: (m.proposals || []).filter((x) => x.status === 'pending').length,
     history: m.history.slice(0, 50).map((h) => ({ source: h.source, destinations: h.destinations || (h.destination ? [h.destination] : []), text: h.text, status: h.status, editNeeded: (h.targets || []).some((t) => t.editNeeded), at: h.at })),
   };
 }
@@ -462,6 +608,8 @@ function applySaved(saved) {
   next.format = Number.isInteger(next.format) && next.format >= 0 && next.format <= fmt.FORMAT_COUNT ? next.format : 0;
   next.maxR = Number.isInteger(next.maxR) && next.maxR >= 0 && next.maxR <= MAX_R_LIMIT ? next.maxR : DEFAULT_MAX_R;
   next.rules = next.rules && typeof next.rules === 'object' ? next.rules : {};
+  next.ai = normalizeAi(next.ai);
+  next.proposals = Array.isArray(next.proposals) ? next.proposals.filter((x) => x && x.id && x.source) : [];
   for (const h of next.history) {
     if (!h) continue;
     if (!Array.isArray(h.targets)) { h.targets = h.destination ? [{ chatId: h.destination, messageId: h.destinationMessageId, status: h.status === 'sent' ? 'sent' : 'uncertain', editNeeded: !!h.editNeeded }] : []; h.destinations = h.destination ? [h.destination] : []; }
@@ -493,4 +641,4 @@ function startLoop() {
   timers = [setInterval(() => { void monitorTick(); }, 2000), setInterval(() => { void autoStart(); }, 30000), setTimeout(() => { void autoStart(); }, 3000)];
 }
 
-module.exports = { monitorTick, parsePrediction, announcementText, configure, config, start, stop, test, resetCycles, status, setChannelTitle, persist, restore, restoreFromDb, startLoop };
+module.exports = { decideProposal, analyzeNow, simulateRule, normalizeAi, monitorTick, parsePrediction, announcementText, configure, config, start, stop, test, resetCycles, status, setChannelTitle, persist, restore, restoreFromDb, startLoop };

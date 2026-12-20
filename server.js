@@ -2537,6 +2537,8 @@ app.post('/api/miracle-bot/start', miracleBotRoute(() => miracleBot.start()));
 app.post('/api/miracle-bot/stop', miracleBotRoute(() => miracleBot.stop()));
 app.post('/api/miracle-bot/test', miracleBotRoute(() => miracleBot.test()));
 app.post('/api/miracle-bot/reset', miracleBotRoute(() => miracleBot.resetCycles()));
+app.post('/api/miracle-bot/proposal', miracleBotRoute((b) => miracleBot.decideProposal(b)));   // l'administrateur accepte ou refuse une configuration proposée
+app.post('/api/miracle-bot/analyze', miracleBotRoute(() => miracleBot.analyzeNow()));
 
 // « Canal Telegram » (voir canal-telegram.js) : un canal = une stratégie, nommée comme le canal. Toutes les prédictions publiées dans
 // ce canal, quel que soit leur format ou leur rattrapage annoncé, sont lues de la même façon et vérifiées avec UN rattrapage unique.
