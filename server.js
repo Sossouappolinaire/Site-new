@@ -105,11 +105,17 @@ app.set('trust proxy', 1); // Render est derrière un proxy HTTPS : nécessaire 
 app.use(express.json());
 // « Analyse manque » /site : URL publique du site (PUBLIC_URL, sinon l'adresse vue dans les requêtes)
 let seenSiteUrl = '';
-analyseManque.setSiteUrl(() => config.PUBLIC_URL || String(process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '') || seenSiteUrl); // Render fournit RENDER_EXTERNAL_URL tout seul
+// Ordre : PUBLIC_URL, variables de l'hébergeur (Render, SITE_URL, APP_URL…), adresse saisie par /site <url>, adresse vue dans les requêtes (conservée après redémarrage)
+const envSiteUrl = () => { for (const k of ['RENDER_EXTERNAL_URL', 'SITE_URL', 'APP_URL', 'PUBLIC_DOMAIN']) { const v = String(process.env[k] || '').trim().replace(/\/+$/, ''); if (v) return /^https?:\/\//i.test(v) ? v : `https://${v}`; } return ''; };
+const storedSiteUrl = (key) => { try { return String((store.read() || {})[key] || ''); } catch (_) { return ''; } };
+analyseManque.setSiteUrl(() => config.PUBLIC_URL || envSiteUrl() || storedSiteUrl('siteUrlManual') || seenSiteUrl || storedSiteUrl('siteUrlSeen'));
 app.use((req, res, next) => {
-  if (!config.PUBLIC_URL && !process.env.RENDER_EXTERNAL_URL) {
+  if (!config.PUBLIC_URL && !envSiteUrl()) {
     const host = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
-    if (host && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(host)) seenSiteUrl = `${req.protocol}://${host}`;
+    if (host && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(host)) {
+      const seen = `${req.protocol}://${host}`;
+      if (seen !== seenSiteUrl) { seenSiteUrl = seen; try { store.patch({ siteUrlSeen: seen }); } catch (_) { /* suivi seulement */ } }
+    }
   }
   next();
 });
@@ -2519,31 +2525,18 @@ app.post('/api/miracle-serie/test', async (req, res) => {
 });
 app.post('/api/miracle-serie/reset', (req, res) => { miracleSerie.resetStats(); res.json(miracleSerieView()); });
 
-// « 🪄 Miracle bot » (voir miracle-bot.js) : surveille des canaux (ID) avec le bot du site et retransmet la prédiction qui suit une perte / ✅3️⃣ / ✅4️⃣.
+// « 🪄 Miracle bot » (voir miracle-bot.js) : panneau « Surveillance des canaux » de Fusion2 v7, avec son propre token.
 function miracleBotView() { return miracleBot.status(); }
+const miracleBotRoute = (fn) => async (req, res) => {
+  try { const out = await fn(req.body || {}); res.json({ ok: true, ...(out || {}), miracleBot: miracleBotView() }); }
+  catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+};
 app.get('/api/miracle-bot', (req, res) => res.json(miracleBotView()));
-app.post('/api/miracle-bot/config', async (req, res) => {
-  try {
-    const b = req.body || {};
-    const sources = b.sources !== undefined ? lossRelaunch.parseChannels(b.sources).map(String) : [];
-    const dest = b.destination !== undefined ? lossRelaunch.parseChannels(b.destination).map(String) : [];
-    const old = miracleBot.config();
-    const changed = (b.sources !== undefined && sources.join() !== old.sources.join()) || (b.destination !== undefined && (dest[0] || '') !== old.destination);
-    miracleBot.configure(b); // contrôle de forme d'abord (erreur claire) ; le contrôle Telegram ne porte que sur ce qui change
-    if (changed && botStatus().tokenSet) {
-      try {
-        for (const id of [...miracleBot.config().sources, miracleBot.config().destination].filter(Boolean)) {
-          const check = await resolveChat(id);
-          if (!check.ok) throw new Error(`Canal ${id} : ${check.error}`);
-          if (check.chat && check.chat.title) miracleBot.setChannelTitle(id, check.chat.title);
-        }
-      } catch (e) { try { miracleBot.configure({ ...old, enabled: false }); } catch (_) { /* ancien réglage vide */ } throw e; } // canal refusé : on revient à l'ancien réglage
-    }
-    res.json({ ok: true, miracleBot: miracleBotView() });
-  } catch (e) { res.status(400).json({ error: e.message }); }
-});
-app.post('/api/miracle-bot/test', async (req, res) => { const r = await miracleBot.test(); res.status(r.ok ? 200 : 400).json(r); });
-app.post('/api/miracle-bot/reset', (req, res) => { miracleBot.resetCycles(); res.json(miracleBotView()); });
+app.post('/api/miracle-bot/config', miracleBotRoute((b) => miracleBot.configure(b)));
+app.post('/api/miracle-bot/start', miracleBotRoute(() => miracleBot.start()));
+app.post('/api/miracle-bot/stop', miracleBotRoute(() => miracleBot.stop()));
+app.post('/api/miracle-bot/test', miracleBotRoute(() => miracleBot.test()));
+app.post('/api/miracle-bot/reset', miracleBotRoute(() => miracleBot.resetCycles()));
 
 // « Canal Telegram » (voir canal-telegram.js) : un canal = une stratégie, nommée comme le canal. Toutes les prédictions publiées dans
 // ce canal, quel que soit leur format ou leur rattrapage annoncé, sont lues de la même façon et vérifiées avec UN rattrapage unique.

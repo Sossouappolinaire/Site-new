@@ -1737,7 +1737,79 @@ const trefleTrio = {
   },
 };
 
-const LIST = [costume, dominant, matchnul, parite, absente, carteBanquier, ombre, ombreJoueur, dizaine, absenceJoueur, absenceDecalage, costumeFaible, troisiemeBanquier, collecte, secondeCarte, deuxTrois, carteManquante, finNumero, mama, trefleTrio];
+// ---------------------------------------------------------------------------
+// 20) Costume dominant sur 5 jeux → costume lié à +n (demande admin, v169)
+// ---------------------------------------------------------------------------
+// On lit la main du JOUEUR uniquement, sur les 5 derniers jeux TERMINÉS (le jeu
+// qui vient de finir + les 4 précédents). On compte les cartes par costume : si un
+// costume est seul en tête (le plus de cartes), il est « dominant » et on prédit
+// le costume qui lui est associé sur le jeu déclencheur + n (n = décalage, 2 par
+// défaut) :
+//   ❤️ dominant → ♠️     ♠️ dominant → ❤️     ♣️ dominant → ♦️     ♦️ dominant → ♣️
+// Égalité en tête (deux costumes ou plus au même nombre de cartes) → aucune
+// prédiction. On attend la VÉRIFICATION (rattrapages compris) de la prédiction
+// précédente de cette stratégie avant d'en lancer une nouvelle. Un jeu manquant
+// ou incomplet dans la fenêtre de 5 jeux : on ne devine pas, on n'envoie rien.
+const DOMINANT5_WINDOW = 5;
+const DOMINANT5_MAP = { '❤️': '♠️', '♠️': '❤️', '♣️': '♦️', '♦️': '♣️' };
+
+function dominant5Of(gamesMap, lastNumber) {
+  const count = { '♦️': 0, '❤️': 0, '♣️': 0, '♠️': 0 };
+  const numbers = [];
+  for (let n = lastNumber - DOMINANT5_WINDOW + 1; n <= lastNumber; n++) {
+    const g = gamesMap.get(n);
+    if (!g || !g.finished || g.complete === false) return { ok: false, why: `jeu #N${n} manquant ou incomplet` };
+    const ps = suitsOf(g.playerSuits);
+    if (ps.length < 2) return { ok: false, why: `main du joueur illisible au jeu #N${n}` };
+    for (const su of ps) if (count[su] != null) count[su] += 1;
+    numbers.push(n);
+  }
+  const values = Object.values(count).sort((a, b) => b - a);
+  if (values[0] === values[1]) return { ok: true, count, dominant: null, why: `égalité en tête (${values.join('-')})` };
+  const dominant = Object.keys(count).find((k) => count[k] === values[0]) || null;
+  return { ok: true, count, dominant, from: numbers[0], to: numbers[numbers.length - 1], why: `${dominant} en tête (${values.join('-')})` };
+}
+
+const dominantJoueur5 = {
+  key: 'dominantJoueur5',
+  name: 'Costume dominant (5 jeux, joueur)',
+  about:
+    "Lit la main du JOUEUR uniquement sur les 5 derniers jeux terminés et compte les cartes " +
+    "par costume. Si un costume est seul en tête, il est dominant et on prédit le costume lié " +
+    "sur le jeu + décalage (+2 par défaut) : ❤️ → ♠️, ♠️ → ❤️, ♣️ → ♦️, ♦️ → ♣️. Égalité en tête : " +
+    "pas de prédiction. Le bot attend la fin du jeu avant de compter et la vérification de la " +
+    "prédiction précédente (rattrapages compris) avant d'en lancer une nouvelle. Format, canal, " +
+    "rattrapages et décalage sont réglables.",
+  defaults: { enabled: false, format: config.DEFAULT_FORMAT, maxR: 2, b: 0, decalage: 2, template: null, channels: [] },
+  usesB: false,
+  source: 'finished',
+  detect(game, cfg, ctx) {
+    if (!game || !game.finished) return null;
+    const offset = Math.max(1, Math.min(99, parseInt(cfg && cfg.decalage, 10) || 2));
+    // une seule prédiction à la fois : on attend la vérification de la précédente
+    const predictions = (ctx && ctx.predictions) || [];
+    if (predictions.some((p) => p.strategy === 'dominantJoueur5' && p.status === 'en attente')) return null;
+    const games = (ctx && ctx.games) || new Map();
+    const r = dominant5Of(games, game.number);
+    if (!r.ok || !r.dominant) return null;
+    const suit = DOMINANT5_MAP[r.dominant];
+    if (!suit) return null;
+    const target = game.number + offset;
+    return {
+      kind: 'suit',
+      target,
+      suit,
+      label: suit,
+      trigger: game.number,
+      reason:
+        `Main du joueur sur #N${r.from} → #N${r.to} : ${r.dominant} dominant (${r.count['❤️']}❤️ ${r.count['♠️']}♠️ ` +
+        `${r.count['♣️']}♣️ ${r.count['♦️']}♦️) → ${suit} sur #N${target} (+${offset})`,
+      meta: { dominant: r.dominant, count: r.count, from: r.from, to: r.to, decalage: offset },
+    };
+  },
+};
+
+const LIST = [costume, dominant, matchnul, parite, absente, carteBanquier, ombre, ombreJoueur, dizaine, absenceJoueur, absenceDecalage, costumeFaible, troisiemeBanquier, collecte, secondeCarte, deuxTrois, carteManquante, finNumero, mama, trefleTrio, dominantJoueur5];
 const BY_KEY = Object.fromEntries(LIST.map((s) => [s.key, s]));
 
 function defaultsFor(key) {
@@ -1818,5 +1890,5 @@ function catalog() {
 module.exports = {
   LIST, BY_KEY, SUITS, INVERSE, MIRROR, weakSuitOf, missingSuitOf, normSuit, suitsOf, suitForNumber, dominantOf, defaultsFor, catalog,
   normParity, triggerAt, triggerIndexOf, lastTriggerAtOrBefore, nextTriggerAfter, triggerSequence, varCounterAt,
-  sanitizeAbsenceEntries, sanitizeTriggers, sanitizeWindows, calcSuit,
+  sanitizeAbsenceEntries, sanitizeTriggers, sanitizeWindows, calcSuit, dominant5Of, DOMINANT5_MAP,
 };

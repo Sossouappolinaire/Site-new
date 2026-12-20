@@ -272,7 +272,7 @@ const HELP =
   '/exporter — envoie un fichier Excel avec toute la configuration (tokens, canaux, format, stratégies, stratégies IA, analyses IA, tous les panneaux)\n' +
   '/importer — puis envoie un fichier .xlsx (ou envoie-le directement, sans /importer) pour restaurer la configuration\n\n' +
   '*Site (administrateur)*\n' +
-  '/site — envoie automatiquement le lien du site (réservé aux administrateurs du site)';
+  '/site — envoie le lien du site ; « /site https://adresse » l’enregistre une fois pour toutes (réservé aux administrateurs du site)';
 
 // ---------------------------------------------------------------------------
 // Commandes « arrêter / démarrer / planifier les prédictions » (demande
@@ -535,7 +535,6 @@ function wire(b) {
     try { confirmation.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
     try { apkCall.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
     try { canalTelegram.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
-    try { miracleBot.onPost(m); } catch (_) { /* suivi seulement */ }
     const cmd = parsePredictionControlCommand(m.text);
     if (cmd) {
       const reply = runPredictionControlCommand(cmd, `canal « ${m.chat.title || m.chat.id} »`, m.chat);
@@ -562,8 +561,6 @@ function wire(b) {
     try { if (m && m.text) { rememberChannel(m.chat); bestWeakTop.onChannelPost(m.chat, m.text, { edited: true }); } } catch (_) { /* détection seulement */ }
     // « Canal Telegram » : une prédiction déjà lue n'est jamais recomptée (clé canal + jeu + costume) ; une publication éditée rattrape seulement une lecture manquée
     try { if (m && m.text) canalTelegram.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
-    // « Miracle bot » : le résultat ajouté au message source est reporté sur le MÊME message du canal d'envoi (voir miracle-bot.js)
-    try { if (m) miracleBot.onPost(m, { edited: true }); } catch (_) { /* suivi seulement */ }
   });
 
   // « Écrire au bot » : tout message texte envoyé en privé qui n'est PAS une
@@ -608,15 +605,22 @@ function wire(b) {
 
   // /site (ou /lien) — réservé aux administrateurs du site : envoie automatiquement le lien du site.
   // Envoi NON filtré (sendMessageUnguarded) : le garde-fou anti-doublon des envois ignorerait un message identique déjà envoyé dans ce chat.
-  b.onText(/^\/(?:site|lien)(?:@\w+)?\s*$/i, (msg) => {
+  b.onText(/^\/(?:site|lien)(?:@\w+)?(?:\s+(\S+))?\s*$/i, (msg, match) => {
     const say = (t) => (b.sendMessageUnguarded || b.sendMessage.bind(b))(msg.chat.id, t, { disable_web_page_preview: false }).catch((e) => console.error('/site : envoi impossible —', e.message));
     const fromId = msg.from && msg.from.id;
     console.log(`/site demandé par ${fromId} (admin configuré : ${state.adminId || 'aucun'})`);
     if (!isAdmin(msg)) {
       return say(`⛔ Commande réservée à l'administrateur du site.\nTon ID Telegram : ${fromId}\nAdministrateur configuré : ${state.adminId || 'aucun (à renseigner dans Réglages → Bot Telegram)'}`);
     }
+    // « /site https://mon-adresse » : l'administrateur enregistre l'adresse une fois pour toutes (conservée après redémarrage)
+    const given = match && match[1] ? String(match[1]).trim().replace(/\/+$/, '') : '';
+    if (given) {
+      if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(given)) return say('⚠️ Adresse invalide. Exemple : /site https://mon-site.apps.bot-hosting.cloud');
+      try { store.patch({ siteUrlManual: given }); } catch (e) { return say('⚠️ Enregistrement impossible : ' + e.message); }
+      return say(`✅ Adresse du site enregistrée\n━━━━━━━━━━━━━━━\n👉 ${given}`);
+    }
     const url = String(analyseManque.siteUrl() || '').trim();
-    if (!url) return say('⚠️ Adresse du site inconnue : renseigne PUBLIC_URL sur le serveur, ou ouvre une fois le site dans ton navigateur, puis renvoie /site.');
+    if (!url) return say('⚠️ Adresse du site inconnue.\nEnvoie-la une fois, par exemple :\n/site https://mon-site.apps.bot-hosting.cloud\nElle sera ensuite renvoyée à chaque /site.');
     say(`🌐 Lien du site\n━━━━━━━━━━━━━━━\n👉 ${url}`);
   });
 
@@ -2232,8 +2236,6 @@ async function tick() {
       Promise.resolve(miracle.tick()),
       // « Miracle série » : série de prédictions après une perte, jusqu'à ✅1️⃣ / ✅2️⃣ de la stratégie (voir miracle-serie.js)
       Promise.resolve(miracleSerie.tick()),
-      // « Miracle bot » : réessai des modifications de résultat non confirmées (voir miracle-bot.js)
-      Promise.resolve(miracleBot.tick()),
       // « Canal Telegram » : vérification uniforme des prédictions lues dans chaque canal-stratégie (voir canal-telegram.js)
       Promise.resolve(canalTelegram.tick()),
       // « Prédiction fin de numéro » : meilleur costume du joueur, repli faible + inverse si le meilleur ne valide pas (voir end-digit-predict.js)
@@ -2560,8 +2562,7 @@ async function startLoop() {
   miracle.setAdminId(() => state.adminId);
   miracleSerie.restore();
   miracleSerie.setSender(senderFor);
-  miracleBot.restore();
-  miracleBot.setSender(senderFor);
+  miracleBot.restore(); // « Miracle bot » : lit ses canaux lui-même avec son propre token (voir miracle-bot.js)
   canalTelegram.restore();
   channelUniform.restore();
   endDigitPredict.restore();

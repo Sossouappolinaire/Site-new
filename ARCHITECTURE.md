@@ -40,7 +40,7 @@ Ce fichier sert de plan : une ligne par module, rangé par rôle. Chaque module 
 ## Cœur : jeux, stratégies, vérification
 
 - `predictor.js` — moteur multi-stratégies (main du JOUEUR uniquement)
-- `strategies.js` — catalogue des stratégies de prédiction (main du JOUEUR uniquement)
+- `strategies.js` — catalogue des stratégies de prédiction (main du JOUEUR uniquement) Dernière ajoutée (v169) : `dominantJoueur5` « Costume dominant (5 jeux, joueur) » — costume le plus présent dans la main du joueur sur 5 jeux → costume lié à +n (❤️→♠️, ♠️→❤️, ♣️→♦️, ♦️→♣️).
 - `formats.js` — adaptateur entre le moteur du bot et les 77 formats de tg-formats.js
 - `tg-formats.js` — Formats de messages Telegram pour Baccarat Pro (N°1 à N°107)
 - `tg-formats-uniques.js` — Formats N°8 à N°86 : 79 mises en page toutes différentes (aucune ne ressemble à une autre)
@@ -64,7 +64,7 @@ Ce fichier sert de plan : une ligne par module, rangé par rôle. Chaque module 
 
 ## Boutons de prédiction automatique (déclencheurs)
 
-- `miracle-bot.js` — « 🪄 Miracle bot » (v164, partie « Surveillance des canaux » de Fusion2) : on saisit des canaux source (ID) et un canal d'envoi ; le bot du site lit les publications (`bot.js` → `channel_post` / `edited_channel_post` → `miracleBot.onPost`), une perte ❌ ou ✅3️⃣/✅4️⃣ d'un canal arme son cycle, la prédiction suivante « ⚜️ #N | costume | ⏳ » est retransmise une seule fois (réservation durable avant envoi, jamais de renvoi automatique), son résultat est reporté sur le même message du canal d'envoi ; routes `/api/miracle-bot…` dans `server.js`, page `miracleBotPage()` dans `public/index.html`.
+- `miracle-bot.js` — « 🪄 Miracle bot » (v167, panneau « Surveillance des canaux » de Fusion2 v7) : token Telegram PROPRE au module (page « Miracle bot » ou `miracle-bot-config.cjs`, préremplissage + `AUTO_START`), lecture des canaux par `getUpdates` toutes les 2 s (indépendante du bot principal), vérification (webhook, droits, canaux) puis amorçage sans rejouer l'ancien historique ; une perte ❌ ou ✅3️⃣/✅4️⃣ arme le cycle du canal, annonce « SOYEZ PRÊT ! » (écart maximal observé + conseil tournant, supprimée à l'envoi), la prédiction suivante « ⚜️ #N | costume | ⏳ » est retransmise une seule fois dans CHAQUE canal d'envoi (plusieurs canaux source et d'envoi possibles ; réservation durable avant envoi, jamais de renvoi automatique) et son résultat est reporté sur le même message ; routes `/api/miracle-bot/{config,start,stop,test,reset}` dans `server.js`, page `miracleBotPage()` dans `public/index.html`. Le fichier `miracle-bot-config.cjs` contient le token : dépôt privé uniquement. Réglages v170 : format + rattrapages du message, déclencheur par canal (pertes de suite ou rattrapage atteint).
 - `after-loss.js` — panneau « Prédiction après perte » :
 - `combined.js` — bouton « Prédiction combinée pour costume joueur » :
 - `suit-streak.js` — nouveau bouton « Série de costume » (demande admin) :

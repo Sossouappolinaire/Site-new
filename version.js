@@ -1,10 +1,15 @@
 // Numéro de version de CE ZIP : affiché sur le site (Accueil, Aide, Envois) et dans /api/version.
 // À changer à chaque nouvelle archive pour vérifier d'un coup d'œil que le bon fichier est déployé.
 module.exports = {
-  version: 'v165',
-  name: 'menu-allege',
-  date: '2026-12-18',
+  version: 'v170',
+  name: 'miracle-bot-reglages',
+  date: '2026-12-20',
   features: [
+    'v170 — « Miracle bot » : réglages ajoutés — format de prédiction (1 à 108, 0 = message du canal surveillé tel quel) et nombre de rattrapages (0 à 9, un ✅ au-delà est affiché ❌) pour les messages envoyés dans les canaux d’envoi ; déclencheur propre à CHAQUE canal surveillé : N pertes de suite (1 à 10 ; ❌ ou ✅3️⃣/✅4️⃣, un ✅0️⃣/1️⃣/2️⃣ remet le compte à zéro) ou rattrapage atteint (✅ de rang ≥ R, ou perte) ; par défaut 1 perte = comportement précédent ; aperçu du message, état de chaque canal (n/N pertes) et message de test qui rappelle les réglages (miracle-bot.js, public/index.html, version.js, ARCHITECTURE.md)',
+    'v169 — Nouvelle stratégie « Costume dominant (5 jeux, joueur) » (page Stratégies → Cartes & mains) : lit uniquement la main du joueur sur les 5 derniers jeux terminés ; si un costume est seul en tête, prédit le costume lié sur le jeu + décalage (❤️→♠️, ♠️→❤️, ♣️→♦️, ♦️→♣️) ; égalité en tête = aucune prédiction ; attend la vérification (rattrapages compris) avant une nouvelle prédiction ; format, canal, rattrapages et décalage (+2 par défaut) réglables ; désactivée par défaut (strategies.js, public/index.html, version.js, ARCHITECTURE.md)',
+    'v168 — « Miracle bot » : plusieurs canaux surveillés ET plusieurs canaux d’envoi (chaque prédiction, annonce et résultat est envoyé / modifié / supprimé dans tous) ; valeurs par défaut : surveillance -1003329818758, envoi -1005820015961 ; « Tester la surveillance » envoie dans chaque canal d’envoi un message qui précise les canaux surveillés et les canaux d’envoi (miracle-bot.js, miracle-bot-config.cjs, public/index.html, version.js)',
+    'v167 — « Miracle bot » repris de Fusion2 v7 : token Telegram propre au bouton (champ dans la page + miracle-bot-config.cjs préremplissable avec activation automatique), lecture des canaux par getUpdates (plus de dépendance au bot principal), vérification des droits et du webhook, boutons Enregistrer / Tester / Activer / Pause, annonce « SOYEZ PRÊT ! » avec écart maximal observé et 12 conseils tournants, supprimée à l’envoi de la prédiction (miracle-bot.js, miracle-bot-config.cjs, bot.js, server.js, public/index.html, version.js)',
+    'v166 — /site renvoie toujours le lien : l’administrateur peut l’enregistrer une fois avec « /site https://adresse » (conservé après redémarrage), l’adresse vue dans les requêtes est mémorisée, et SITE_URL / APP_URL / PUBLIC_DOMAIN sont aussi reconnus (bot.js, server.js, version.js)',
     'v165 — Boutons « Déploiement » (carte d’accueil, aide, page) et « Prédit IA » (page restante) retirés de l’interface ; pastille « Analyseur IA » de l’accueil retirée (demande admin) ; « J’aime » n’existait déjà plus (public/index.html, version.js)',
     'v164 — Nouveau bouton « 🪄 Miracle bot » : surveillance de canaux par ID issue de Fusion2 (avec le bot du site, sans second token) ; une perte ❌ ou ✅3️⃣/✅4️⃣ dans un canal surveillé → la prédiction suivante de ce canal est retransmise une seule fois dans le canal d’envoi, son résultat est reporté sur le même message, un cycle indépendant par canal (miracle-bot.js, bot.js, server.js, data-transfer.js, public/index.html, version.js)',
     'v163 — Boutons « Analyseur IA », « Stratégies IA » et « Prédit IA » retirés du menu, de l’accueil et de l’aide (demande admin) ; « J’aime » n’avait déjà plus de bouton (retiré en v141) (public/index.html, version.js)',
