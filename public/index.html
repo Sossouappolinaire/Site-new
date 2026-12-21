@@ -5014,7 +5014,7 @@ Faites-en bon usage !
     function mbFavHtml(rows) {
       if (!rows || !rows.length) return '<p class="small">Aucun canal surveillé.</p>';
       const t = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Abidjan' });
-      return `<table class="table"><thead><tr><th>Canal</th><th>Pertes 00h–12h</th><th>Suivi depuis 00h</th><th>Annonce du jour</th><th>Dernière prudence</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.title || r.id)}</td><td>${r.losses}</td><td>${r.complete ? '✅ complet' : '⏳ incomplet'}</td><td>${r.done ? (r.done.failed.length ? '⚠️ ' + esc(r.done.failed.join(' ; ')) : '✅ ' + esc(t(r.done.at))) : '—'}</td><td>${r.warning ? (r.warning.failed.length ? '⚠️ ' + esc(r.warning.failed.join(' ; ')) : '🛑 ' + esc(r.warning.debut) + 'h–' + esc(r.warning.fin) + 'h') : '—'}</td></tr>`).join('')}</tbody></table>`;
+      return `<table class="table"><thead><tr><th>Canal</th><th>Pertes 00h–12h</th><th>Suivi depuis 00h</th><th>Annonce du jour</th><th>Dernière prudence</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.title || r.id)}</td><td>${r.losses}</td><td>${r.complete ? '✅ complet' : '⏳ incomplet'}</td><td>${r.done ? (r.done.failed.length ? '⚠️ ' + esc(r.done.failed.join(' ; ')) : '✅ ' + esc(t(r.done.at))) : '—'}</td><td>${r.warning ? (r.warning.failed.length ? '⚠️ ' + esc(r.warning.failed.join(' ; ')) : (r.warning.kind === 'favorable' ? '🟢 favorable ' : '🛑 non favorable ') + esc(r.warning.debut) + 'h–' + esc(r.warning.fin) + 'h') : '—'}</td></tr>`).join('')}</tbody></table>`;
     }
     // seul le journal est actualisé : la saisie en cours dans la page n'est pas effacée
     setInterval(async () => {
@@ -5082,12 +5082,16 @@ Faites-en bon usage !
           <div class="field"><label><input id="mbFavOn" type="checkbox" ${(p.fav || {}).enabled !== false ? 'checked' : ''}> Activer les annonces</label></div>
           <div class="two-col"><div class="field"><label>Pertes minimum</label><input id="mbFavMin" type="number" min="1" max="50" value="${(p.fav || {}).minLosses ?? 3}"></div>
           <div class="field"><label>Rattrapages du canal</label><input id="mbFavR" type="number" min="0" max="4" value="${(p.fav || {}).rattrapage ?? 4}"></div></div>
+          <div class="field"><label>Canaux à analyser seulement (heures favorables / prudence) — un ID par ligne : -100… ou @nom, 20 au maximum. Le bot doit être administrateur. Aucune prédiction n’y est retransmise ; l’annonce part dans le canal lui-même.</label><textarea id="mbFavWatch" rows="3" placeholder="-1001234567890&#10;@moncanal">${esc(((p.fav || {}).watchChannels || []).join('\n'))}</textarea></div>
+          <div class="field"><label>Rattrapages par canal (ex. -1001234567890=2, -1009876543210=4) — sinon le réglage ci-dessus</label><input id="mbFavRBy" type="text" value="${esc(Object.entries((p.fav || {}).rattrapageBy || {}).map(([k, v]) => k + '=' + v).join(', '))}"></div>
+          <div class="two-col"><div class="field"><label>Pertes en 2 h (canal à 3 rattrapages ou plus)</label><input id="mbFavLoss" type="number" min="1" max="20" value="${(p.fav || {}).favLosses ?? 2}"></div>
+          <div class="field"><label>Pertes en 2 h (canal à 1 ou 2 rattrapages)</label><input id="mbFavLossLow" type="number" min="1" max="20" value="${(p.fav || {}).favLossesLow ?? 4}"></div></div>
           <div class="two-col"><div class="field"><label>Favorable de (heure)</label><input id="mbFavStart" type="number" min="13" max="23" value="${(p.fav || {}).start ?? 14}"></div>
           <div class="field"><label>à (heure)</label><input id="mbFavEnd" type="number" min="14" max="24" value="${(p.fav || {}).end ?? 22}"></div></div>
           <div class="field"><label>Annoncer dans</label><select id="mbFavTarget">${[['source', 'Le canal observé'], ['destinations', 'Les canaux d’envoi'], ['both', 'Les deux']].map(([v, l]) => `<option value="${v}" ${(p.fav || {}).target === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-          <div class="field"><label><input id="mbCautionOn" type="checkbox" ${(p.fav || {}).caution !== false ? 'checked' : ''}> Alerte prudence après 2 h sans perte (20 messages différents)</label></div>
-          <div class="two-col"><div class="field"><label>Observer de (heure)</label><input id="mbCautionFrom" type="number" min="0" max="22" value="${(p.fav || {}).cautionFrom ?? 12}"></div>
-          <div class="field"><label>à (heure)</label><input id="mbCautionTo" type="number" min="2" max="24" value="${(p.fav || {}).cautionTo ?? 22}"></div></div>
+          <div class="field"><label><input id="mbCautionOn" type="checkbox" ${(p.fav || {}).caution !== false ? 'checked' : ''}> Analyse toutes les 2 h à l’heure pile : annonce favorable / non favorable (prudence)</label></div>
+          <div class="two-col"><div class="field"><label>Observer de (heure)</label><input id="mbCautionFrom" type="number" min="0" max="22" value="${(p.fav || {}).cautionFrom ?? 0}"></div>
+          <div class="field"><label>à (heure)</label><input id="mbCautionTo" type="number" min="2" max="24" value="${(p.fav || {}).cautionTo ?? 24}"></div></div>
           <div id="mbFavStatus">${mbFavHtml(p.favorable)}</div>
         </div>
         <div class="card" style="margin-bottom:16px"><h3>👁 Journal de lecture</h3><div id="mbJournal">${mbJournalHtml(p.reads)}</div></div>
@@ -5105,7 +5109,7 @@ Faites-en bon usage !
     }
     function saveMiracleBot() {
       const rules = [...document.querySelectorAll('.mbRule')].map(tr => { const o = { id: tr.dataset.id }; tr.querySelectorAll('.mbRl').forEach(i => { o[i.dataset.k] = i.value; }); return o; });
-      return miracleBotAct('/api/miracle-bot/config', { sources: val('mbSources'), destinations: val('mbDestinations'), format: val('mbFormat'), maxR: val('mbMaxR'), rules, fav: { enabled: !!$('#mbFavOn')?.checked, minLosses: val('mbFavMin'), rattrapage: val('mbFavR'), start: val('mbFavStart'), end: val('mbFavEnd'), target: val('mbFavTarget'), caution: !!$('#mbCautionOn')?.checked, cautionFrom: val('mbCautionFrom'), cautionTo: val('mbCautionTo') }, notify: { proposals: !!$('#mbNotifyProp')?.checked, triggers: !!$('#mbNotifyTrig')?.checked, reads: !!$('#mbNotifyReads')?.checked }, ai: { enabled: !!$('#mbAiEnabled')?.checked, onLoss: !!$('#mbAiLoss')?.checked, onRattrapage: val('mbAiRatt'), every: val('mbAiEvery'), minSamples: val('mbAiMin'), margin: val('mbAiMargin') } }, 'Réglages enregistrés.');
+      return miracleBotAct('/api/miracle-bot/config', { sources: val('mbSources'), destinations: val('mbDestinations'), format: val('mbFormat'), maxR: val('mbMaxR'), rules, fav: { enabled: !!$('#mbFavOn')?.checked, minLosses: val('mbFavMin'), rattrapage: val('mbFavR'), rattrapageBy: val('mbFavRBy'), watchChannels: val('mbFavWatch'), favLosses: val('mbFavLoss'), favLossesLow: val('mbFavLossLow'), start: val('mbFavStart'), end: val('mbFavEnd'), target: val('mbFavTarget'), caution: !!$('#mbCautionOn')?.checked, cautionFrom: val('mbCautionFrom'), cautionTo: val('mbCautionTo') }, notify: { proposals: !!$('#mbNotifyProp')?.checked, triggers: !!$('#mbNotifyTrig')?.checked, reads: !!$('#mbNotifyReads')?.checked }, ai: { enabled: !!$('#mbAiEnabled')?.checked, onLoss: !!$('#mbAiLoss')?.checked, onRattrapage: val('mbAiRatt'), every: val('mbAiEvery'), minSamples: val('mbAiMin'), margin: val('mbAiMargin') } }, 'Réglages enregistrés.');
     }
     function mbRuleRowHtml(id, title, rule) {
       const r = rule && rule.losses !== undefined ? rule : { losses: 1, r1: 0, r2: 0, r3: 1, r4: 1 }; const cid = esc(id);
