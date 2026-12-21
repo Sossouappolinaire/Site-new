@@ -168,7 +168,6 @@ const PANELS = {
   cardsCount: { mod: './cards-count' },
   drawTwoThree: { mod: './draw-two-three' },          // « Nul / 2-3 »
   victoireVb: { mod: './victoire-vb' },               // « Victoire V1 / V2 »
-  vip: { mod: './vip' },
   formationRelay: { mod: './formation-relay' },
   predictionControl: { mod: './prediction-control' },
   lossNotice: { mod: './loss-notice' },

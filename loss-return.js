@@ -89,7 +89,7 @@ function parsePost(text) {
   text = normalizePostText(text);
   if (/RETOUR APRÈS PERTE|BILAN RETOUR|D CONSTATÉ|ПОВТОР|🧪/i.test(text)) return null; // nos propres rapports, la fenêtre « RELANCE » de 10 s, les tests
   const t = text.replace(/\uFE0F/g, '');
-  const n = /(?:N\s*[°º˚]|№|#)\s*:?\s*(\d{1,4})/i.exec(t) || /\bjeux?\s+(\d{1,4})\b/i.exec(t);
+  const n = /(?:N\s*[°º˚]|№|#)\s*:?\s*N?\s*(\d{1,4})/i.exec(t) || /\bjeux?\s+(\d{1,4})\b/i.exec(t);
   if (!n) return null;
   const target = Number(n[1]);
   if (!(target > 0)) return null;

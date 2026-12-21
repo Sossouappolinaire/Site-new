@@ -13,6 +13,7 @@ const aiQa = require('./ai-qa');
 const fmt = require('./formats');
 const statusAnimator = require('./status-animator');
 const sendDelay = require('./send-delay');
+const channelName = require('./channel-name');
 const midnightReset = require('./midnight-reset');
 const sendDedupe = require('./send-dedupe'); // anti-doublon des messages et prédictions envoyés aux canaux
 const strategyRecap = require('./strategy-recap');
@@ -52,7 +53,6 @@ const statistics = require('./statistics');
 const cardsCount = require('./cards-count');
 const drawTwoThree = require('./draw-two-three');
 const victoireVb = require('./victoire-vb');
-const vip = require('./vip');
 const formationRelay = require('./formation-relay');
 const shoeReport = require('./shoe-report');
 const aiRepair = require('./ai-repair');
@@ -375,8 +375,12 @@ function isRecentDuplicate(chatId, text) {
 function installChannelGuard(inst) {
   if (!inst || inst.__channelGuard) return inst;
   inst.__channelGuard = true;
-  const send = inst.sendMessage.bind(inst);
-  const edit = inst.editMessageText.bind(inst);
+  // {CANAL} (formats 109 à 128) est remplacé par le nom du canal juste avant l'appel à Telegram
+  const rawSend = inst.sendMessage.bind(inst);
+  const rawEdit = inst.editMessageText.bind(inst);
+  const named = (text, chatId) => channelName.fill(text, chatId, (id) => inst.getChat(id));
+  const send = (chatId, text, ...r) => (String(text).includes(channelName.TOKEN) ? named(text, chatId).then((t) => rawSend(chatId, t, ...r)) : rawSend(chatId, text, ...r));
+  const edit = (text, o, ...r) => (String(text).includes(channelName.TOKEN) ? named(text, o && o.chat_id).then((t) => rawEdit(t, o, ...r)) : rawEdit(text, o, ...r));
   inst.sendMessageUnguarded = send;
   const doSend = function guardedSend(chatId, rest, fromQueue) {
     // option « envoi direct » (ex. Trèfle ×3) : ignore les filtres de canal (après perte, mode du jour, ralentisseur)
@@ -2290,11 +2294,6 @@ async function tick() {
       drawTwoThree.tick(),
       // panneau « Victoire V1 / V2 » : prédit ensemble la victoire du joueur (V1) ou du banquier (V2), déclencheurs trouvés par l'analyse (voir victoire-vb.js)
       victoireVb.tick(),
-      // panneau « VIP » : liste à cocher de toutes les stratégies (+ IA) ;
-      // relais des 2 prochaines prédictions d'une stratégie cochée après 3
-      // pertes consécutives, ou après 3 prédictions consécutives du même
-      // costume, dans le canal VIP configuré (voir vip.js).
-      vip.tick(),
     ]), MODULES_MAX_MS, 'panneaux de prédiction');
   } catch (e) {
     state.lastError = e.message;
@@ -2495,7 +2494,6 @@ async function applyDbConfigs() {
   await cardsCount.restoreFromDb();
   await drawTwoThree.restoreFromDb();
   await victoireVb.restoreFromDb();
-  await vip.restoreFromDb();
   try { const raw = await db.getSetting('ignored_channels'); if (raw) store.patch({ ignoredChannels: JSON.parse(raw) }); } catch (_) {} // canaux supprimés (Envois)
   await predictionControl.restoreFromDb();
   // bilans par stratégie (voir predictor.js/restorePredictions) : recharge
@@ -2643,8 +2641,6 @@ async function startLoop() {
   victoireVb.restore();
   victoireVb.setSender(senderFor);
   victoireVb.setAdminId(() => state.adminId);
-  vip.restore();
-  vip.setSender(senderFor);
   formationRelay.restore();
   formationRelay.setSender(senderFor);
   predictionControl.restore();

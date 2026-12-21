@@ -8,7 +8,21 @@
 const tg = require('./tg-formats');
 const animator = require('./status-animator');
 
-const FORMAT_COUNT = 108;  // 108 = JOUEUR (Couleur de la carte / Rattrapages / Résultats) · 107 = TRADING FOR BACCARA · 90-91 = ÉTOILE/ÉCLAIR BACCARA · 92-101 = 10 formats proposés (ChatGPT) · 102-106 = « Il y aura distribution 2/2 » (5 formats simples)
+// 109 à 128 : formats « nom du canal + numéro + costume » en tête
+const TITRES = ['🎯 PROCHAINE ENSEIGNE|Bonne chance !', '🔮 SIGNAL|À suivre...', '🎲 PRÉDICTION', '⚡ PROCHAIN COUP', '📢 ENSEIGNE CIBLÉE', '🔥 NOTRE CHOIX', '🎯 SIGNAL DU MOMENT', '🔔 PROCHAINE CARTE', '⭐ PRONOSTIC', '💎 ENSEIGNE ATTENDUE', '🎯 COUP SUIVANT', '🔮 CHOIX DU SYSTÈME', '⚡ NOUVEAU SIGNAL', '📊 TENDANCE', '🔥 PRÉDICTION ACTIVE', '🎲 ENSEIGNE SUIVANTE', '📌 SIGNAL N°017', '💠 PRONOSTIC DU JOUR', '🚀 PROCHAINE TENDANCE', '👑 SIGNAL KOUSSOSSOU'];
+const FIRST_NAMED = 109;
+function namedFormat(id, p) {
+  const [titre, fin] = TITRES[id - FIRST_NAMED].split('|');
+  const emoji = tg.getSuitEmoji(p.suit);
+  const statut = p.status === 'gagne' ? `✅${p.rattrapage}️⃣` : p.status === 'perdu' ? '❌' : '⌛';
+  // 3e ligne : la petite phrase du format si elle existe, sinon son titre
+  const phrase = fin ? `${titre.split(' ')[0]} ${fin}` : titre;
+  // après vérification : deux lignes seulement, « N°:N125 ♠️|✅0️⃣ »
+  const tete = `📺 {CANAL}\nN°:N${p.gameNumber} ${emoji}`;
+  return { text: p.status ? `${tete}|${statut}` : `${tete} ${statut}\n${phrase}`, parse_mode: null };
+}
+
+const FORMAT_COUNT = 128;  // 108 = JOUEUR (Couleur de la carte / Rattrapages / Résultats) · 107 = TRADING FOR BACCARA · 90-91 = ÉTOILE/ÉCLAIR BACCARA · 92-101 = 10 formats proposés (ChatGPT) · 102-106 = « Il y aura distribution 2/2 » (5 formats simples)
 
 // costumes utilisés par le moteur (avec sélecteur emoji) -> clés de tg-formats
 function normalizeSuit(suit) {
@@ -60,7 +74,8 @@ function renderMessage(formatId, data = {}, template = null, opts = {}) {
   };
   let out;
   try {
-    out = tg.buildTgMessage(clampFormat(formatId), payload, template || null);
+    const id = clampFormat(formatId);
+    out = !template && id >= FIRST_NAMED ? namedFormat(id, payload) : tg.buildTgMessage(id, payload, template || null);
   } catch (e) {
     out = { text: `🎯 #N${payload.gameNumber} ${tg.getSuitEmoji(payload.suit)} +${payload.maxR}`, parse_mode: null };
   }
@@ -104,7 +119,7 @@ function formatPreview(id, opts = {}) {
     rattrapage: opts.rattrapage || 0,
   }, null, { noAnimate: true });
   // aperçu lisible : on retire les balises HTML
-  return out.text.replace(/<\/?[a-z][^>]*>/gi, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return out.text.replace('{CANAL}', 'NOM DU CANAL').replace(/<\/?[a-z][^>]*>/gi, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
 // liste compacte : "n — première ligne de l'aperçu"

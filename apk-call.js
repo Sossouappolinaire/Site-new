@@ -113,7 +113,7 @@ function parse(text) {
   if (typeof text !== 'string' || !text || text.length > 1500 || text.trim().startsWith('/')) return null;
   if (/RETOUR APRÈS PERTE|BILAN RETOUR|D CONSTATÉ|ПОВТОР|🧪/i.test(text)) return null;
   const t = text.replace(/\uFE0F/g, '');
-  const n = /#\s*N\s*:?\s*(\d{1,4})/i.exec(t);
+  const n = /(?:#|N°\s*:)\s*N\s*:?\s*(\d{1,4})/i.exec(t);
   if (!n) return null;
   const target = Number(n[1]);
   if (!(target > 0)) return null;

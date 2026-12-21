@@ -17,6 +17,7 @@
 const store = require('./store');
 const db = require('./db');
 const fmt = require('./formats');
+const channelName = require('./channel-name');
 let seed = {};
 try { seed = require('./miracle-bot-config.cjs') || {}; } catch (_) { seed = {}; }
 
@@ -269,7 +270,7 @@ const adminChat = () => { const id = String(adminProvider() || '').trim(); retur
 // ── lecture d'un message (format Fusion2) ───────────────────────────────────────────────────────────────────────────────
 function parsePrediction(text) {
   if (typeof text !== 'string') return null;
-  const clean = text.replace(/[\uFE0E\uFE0F]/g, '').replace(/([#№])\s*[NＮ]\s*(?=\d)/giu, '$1');
+  const clean = text.replace(/[\uFE0E\uFE0F]/g, '').replace(/N°\s*:\s*N\s*(?=\d)/g, '#').replace(/([#№])\s*[NＮ]\s*(?=\d)/giu, '$1');
   const match = clean.match(/^\s*(?:[⚜🔱🎯🔮]\s*)?[#№]\s*(\d+)\s*[|｜:\-–]\s*([♦♥❤♠♣])\s*[|｜:\-–]?\s*(.*?)\s*$/u);
   if (!match) return parseLoose(clean);
   const target = Number(match[1]);
@@ -334,6 +335,7 @@ function sourceId(post, sources) {
 // ── Telegram (token propre au module) ───────────────────────────────────────────────────────────────────────────────────
 async function call(method, payload, token = siteToken()) {
   if (!token) throw new Error('Aucun token sur le site : enregistrez le token du bot dans les réglages du site.');
+  if (payload && typeof payload.text === 'string') payload = { ...payload, text: await channelName.fill(payload.text, payload.chat_id, (id) => call('getChat', { chat_id: id }, token)) };
   let res;
   try {
     res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) });

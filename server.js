@@ -78,7 +78,6 @@ const statistics = require('./statistics');
 const cardsCount = require('./cards-count');
 const drawTwoThree = require('./draw-two-three');
 const victoireVb = require('./victoire-vb');
-const vip = require('./vip');
 const dayCompare = require('./day-compare');
 const deployGen = require('./deploy-generator');
 const mirrorCounter = require('./mirror-counter');
@@ -101,6 +100,8 @@ const {
 const { startLoop, startBot, botStatus, disconnectBot, activate, deactivate, persist, sendBilan, flushBilans, dropSender, announceConfig, announceMainBot, resolveChat, testSend, saveConfigsToDb, applyDbConfigs, setMainChannel } = require('./bot');
 
 const app = express();
+// Sabot Prédiction : indépendant du reste du site (sa propre base, son propre bot), monté avant sessions et JSON
+app.use('/sabot', require('./sabot/server'));
 app.set('trust proxy', 1); // Render est derrière un proxy HTTPS : nécessaire pour les cookies "secure"
 app.use(express.json());
 // « Analyse manque » /site : URL publique du site (PUBLIC_URL, sinon l'adresse vue dans les requêtes)
@@ -522,7 +523,6 @@ app.get('/api/state', async (req, res) => {
     cardsCount: cardsCount.status(),
     drawTwoThree: drawTwoThree.status(),
     victoireVb: victoireVb.status(),
-    vip: vip.status(),
     predictions: state.predictions.slice(0, 50).map((p) => ({
       strategy: p.strategy, strategyName: p.strategyName, label: p.label,
       target: p.target, suit: p.suit, hand: p.hand, step: p.step, maxR: p.maxR,
@@ -2108,44 +2108,6 @@ app.post('/api/victoire-vb/reset', (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// « VIP » (voir vip.js) — liste à cocher de toutes les stratégies + IA :
-// après 3 pertes consécutives OU 3 prédictions consécutives du même costume
-// sur une stratégie cochée, relais de ses 2 prochaines prédictions dans le
-// canal VIP configuré, puis arrêt jusqu'à la prochaine série.
-// ---------------------------------------------------------------------------
-app.get('/api/vip', (req, res) => res.json(vip.status()));
-
-app.post('/api/vip/config', (req, res) => {
-  vip.configure(req.body || {});
-  res.json(vip.status());
-});
-
-app.post('/api/vip/channel', async (req, res) => {
-  const idsList = vip.parseChannels(req.body && req.body.channelId);
-  if (!idsList.length) return res.status(400).json({ ok: false, error: 'Identifiant de canal invalide' });
-  const check = await resolveChat(idsList[0]);
-  if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
-  vip.configure({ channels: idsList });
-  const notice = await vip.test();
-  res.json({ ok: true, channel: check.chat, notice, vip: vip.status() });
-});
-
-app.delete('/api/vip/channel', (req, res) => {
-  vip.configure({ channels: [] });
-  res.json(vip.status());
-});
-
-app.post('/api/vip/test', async (req, res) => {
-  const r = await vip.test();
-  res.status(r.ok ? 200 : 400).json({ ...r, vip: vip.status() });
-});
-
-app.post('/api/vip/scan', async (req, res) => {
-  await vip.tick();
-  res.json(vip.status());
-});
-
-// ---------------------------------------------------------------------------
 // « Série de costume » (voir suit-streak.js) — nouveau bouton (demande
 // admin) : sélection d'UNE source (stratégie, IA, ou formation), série de N
 // prédictions CONSÉCUTIVES de MÊME costume (peu importe gagné/perdu) avant
@@ -3283,7 +3245,6 @@ app.get('/api/diagnostics/channels', async (req, res) => {
   }
   panels.push(await singlePanel('draw-two-three', 'Nul / 2-3', drawTwoThree, 'draw-two-three'));
   panels.push(await singlePanel('victoire-vb', 'Victoire V1 / V2', victoireVb, 'victoire-vb'));
-  panels.push(await singlePanel('vip', 'VIP', vip, 'vip'));
   panels.push(await singlePanel('predit', 'Prédit IA', predit, 'predit'));
   // v134 : panneau « Jeu 21 » retiré de la page Envois (fonction désactivée).
 
@@ -3377,7 +3338,7 @@ async function removeChannelEverywhere(id) {
   }
   const modules = [
     ['Prédiction après perte', afterLoss], ['Prédiction combinée', combined], ['Répétition costume', suitStreak], ['Rupture costume', suitBreak],
-    ['Chevauchement', overlap], ['VIP', vip], ['Prédit IA', predit], ['Comptage 2/2', cardsCount], ['Nul / 2-3', drawTwoThree], ['Victoire V1 / V2', victoireVb], ['Statistiques', statistics],
+    ['Chevauchement', overlap], ['Prédit IA', predit], ['Comptage 2/2', cardsCount], ['Nul / 2-3', drawTwoThree], ['Victoire V1 / V2', victoireVb], ['Statistiques', statistics],
     ['Dizaine', dizaineTop], ['Costume faible', costumeFaibleTop], ['Meilleur + plus faible / Relance / Test', bestWeakTop],
     ['Type de mise', betType], ['Copie et annonce', copyAnnounce], ['Jeu 21', game21Predict], ['Formation', formationRelay],
     ['Retour après perte', lossReturn], ['Relance après perte', lossRelaunch], ['Confirmation', confirmation], ['Costume N-1 → +4', prevSuit], ['Miracle prediction', miracle], ['Miracle série', miracleSerie],
@@ -3451,7 +3412,7 @@ const CC_TRACKER_PANELS = [
 ];
 const CC_SIMPLE_MODULES = [
   ['predit', 'Prédit IA', predit, '#/predit'], ['draw-two-three', 'Nul / 2-3', drawTwoThree, '#/draw-two-three'], ['victoire-vb', 'Victoire V1 / V2', victoireVb, '#/victoire-vb'],
-  ['vip', 'VIP', vip, '#/vip'], ['statistics', 'Statistiques', statistics, '#/statistics'],
+  ['statistics', 'Statistiques', statistics, '#/statistics'],
   ['cards-count', 'Comptage 2/2', cardsCount, '#/cards-count'], ['formation', 'Formation', formationRelay, '#/formation'],
 ];
 function channelConfigsFor(channelId) {
@@ -3727,7 +3688,7 @@ function configuredChannelList() {
       }
     }
   } catch (_) {}
-  const panelsList = [['Prédiction après perte', afterLoss], ['Prédiction combinée', combined], ['Répétition costume', suitStreak], ['Rupture costume', suitBreak], ['Chevauchement', overlap], ['VIP', vip], ['Prédit IA', predit], ['Type de mise', betType],
+  const panelsList = [['Prédiction après perte', afterLoss], ['Prédiction combinée', combined], ['Répétition costume', suitStreak], ['Rupture costume', suitBreak], ['Chevauchement', overlap], ['Prédit IA', predit], ['Type de mise', betType],
     // sources qui manquaient : leurs canaux n'apparaissaient pas dans « Type de mise »
     ['Dizaine', dizaineTop], ['Costume faible', costumeFaibleTop], ['Comptage 2/2', cardsCount], ['Nul / 2-3', drawTwoThree], ['Victoire V1 / V2', victoireVb], ['Statistiques', statistics]];
   for (const [label, mod] of panelsList) {
@@ -3743,7 +3704,7 @@ function configuredChannelList() {
   for (const [label, mod] of [['Retour après perte', lossReturn], ['Relance après perte', lossRelaunch], ['Confirmation', confirmation], ['Costume N-1 → +4', prevSuit], ['Miracle prediction', miracle], ['Miracle série', miracleSerie], ['Jeu 21', game21Predict], ['Formation', formationRelay],
     ['Type de mise', betType], ['Copie et annonce', copyAnnounce], ['Meilleur + plus faible / Relance / Test', bestWeakTop], ['Dizaine', dizaineTop],
     ['Costume faible', costumeFaibleTop], ['Chevauchement', overlap], ['Répétition costume', suitStreak], ['Rupture costume', suitBreak],
-    ['Prédiction après perte', afterLoss], ['Prédiction combinée', combined], ['Comptage 2/2', cardsCount], ['Nul / 2-3', drawTwoThree], ['Victoire V1 / V2', victoireVb], ['VIP', vip], ['Prédit IA', predit],
+    ['Prédiction après perte', afterLoss], ['Prédiction combinée', combined], ['Comptage 2/2', cardsCount], ['Nul / 2-3', drawTwoThree], ['Victoire V1 / V2', victoireVb], ['Prédit IA', predit],
     ['Statistiques', statistics], ['Stabilité du jeu', gameStability]]) {
     try { channelDiscovery.collectFrom(mod.panel, label, add); } catch (_) {}
   }

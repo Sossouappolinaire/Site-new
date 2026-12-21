@@ -97,7 +97,7 @@ function futureTarget(text, started = startedMax()) {
   if (typeof text !== 'string' || !started) return null;
   if (/RÉSUMÉ STATISTIQUE/.test(text)) return null; // message du « Compte parité » : jamais retenu
   let best = null;
-  const re = /(?:N°|№|#)\s*(\d{1,6})/g;
+  const re = /(?:N°|№|#)\s*:?\s*N?\s*(\d{1,6})/g;
   let m;
   while ((m = re.exec(text))) {
     const n = Number(m[1]);

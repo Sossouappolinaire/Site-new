@@ -90,7 +90,7 @@ function discoverChannels() {
   const mods = [
     ['./after-loss', 'Prédiction après perte'], ['./combined', 'Prédiction combinée'],
     ['./suit-streak', 'Répétition costume'], ['./suit-break', 'Rupture costume'],
-    ['./overlap', 'Chevauchement'], ['./vip', 'VIP'], ['./predit', 'Prédit IA'],
+    ['./overlap', 'Chevauchement'], ['./predit', 'Prédit IA'],
     ['./dizaine-top', 'Dizaine'], ['./costume-faible-top', 'Costume faible'], ['./best-weak-top', 'Meilleur + plus faible'],
     ['./bet-type', 'Type de mise'], ['./copy-announce', 'Copie et annonce'],
     ['./statistics', 'Statistiques'], ['./cards-count', 'Comptage 2/2'], ['./game21-predict', 'Jeu 21'],

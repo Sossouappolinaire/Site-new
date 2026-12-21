@@ -122,7 +122,7 @@ function wipePanel(panel) {
   else if (panel.trackers && typeof panel.trackers === 'object') Object.values(panel.trackers).forEach(wipeTracker);
 }
 
-const MODULES = ['after-loss', 'combined', 'suit-streak', 'suit-break', 'overlap', 'vip', 'cards-count',
+const MODULES = ['after-loss', 'combined', 'suit-streak', 'suit-break', 'overlap', 'cards-count',
   'dizaine-top', 'costume-faible-top', 'predit', 'formation-relay', 'copy-announce', 'bet-type', 'game21-predict', 'statistics',
   'parity-palier', 'parity-egalite', 'distribution-faible', 'end-digit-trio', 'miracle-prediction', 'miracle-serie',
   // v133 : panneaux qui gardaient encore leurs données du jour après 00h00
