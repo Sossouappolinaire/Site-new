@@ -5011,6 +5011,13 @@ Faites-en bon usage !
       if (!reads || !reads.length) return '<p class="small">Aucun message lu pour le moment.</p>';
       return `<table class="table"><thead><tr><th>Heure</th><th>Canal</th><th>Message</th><th>Vérification</th></tr></thead><tbody>${reads.map(r => `<tr><td>${esc(new Date(r.at).toLocaleTimeString('fr-FR'))}</td><td>${esc(r.title || r.source)}</td><td>${r.target ? '#' + esc(r.target) : '—'} ${esc(r.result)}</td><td>${r.found ? '🎯' : '👁'} ${esc(r.note)}</td></tr>`).join('')}</tbody></table>`;
     }
+    function mbAnalysisHtml(a) {
+      if (!a || !a.live.length) return '<p class="small">Aucun canal à analyser.</p>';
+      const t = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Abidjan', hour: '2-digit', minute: '2-digit' });
+      const row = (x, live) => `<div style="margin:8px 0;padding-bottom:6px;border-bottom:1px solid rgba(128,128,128,.3)"><b>${esc(x.title || x.id)}</b> · ${t(x.start)}–${t(x.start + 7200000)}<div class="small">${x.samples.length} échantillon(s) · ${x.losses} perte(s) sur ${x.need} pour « favorable » · ${x.rattrapage} rattrapage(s) · ${!x.complete ? 'tranche suivie en partie : pas d’annonce' : x.kind ? (live ? 'provisoire : ' : '') + (x.kind === 'favorable' ? '🟢 favorable' : '⚠️ prudence') : 'pas d’annonce'}</div><div class="small">${x.samples.map(s => `#${esc(s.target)} ${s.x === -1 ? '❌' : '✅' + (s.x ?? '')} (${t(s.at)})`).join(' · ') || 'Aucun résultat lu'}</div></div>`;
+      return a.live.map(x => row(x, true)).join('');
+    }
+    function testMbCaution() { if (confirm('Envoyer un message « 🧪 TEST » de prudence dans les canaux analysés ?')) miracleBotAct('/api/miracle-bot/caution-test', {}, 'Message de test envoyé.'); }
     function mbFavHtml(rows) {
       if (!rows || !rows.length) return '<p class="small">Aucun canal surveillé.</p>';
       const t = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Abidjan' });
@@ -5019,7 +5026,7 @@ Faites-en bon usage !
     // seul le journal est actualisé : la saisie en cours dans la page n'est pas effacée
     setInterval(async () => {
       const box = document.getElementById('mbJournal'); if (!box || location.hash !== '#/miracle-bot') return;
-      try { const s = await api('/api/miracle-bot'); box.innerHTML = mbJournalHtml(s.reads); const fv = document.getElementById('mbFavStatus'); if (fv) fv.innerHTML = mbFavHtml(s.favorable); } catch (_) {}
+      try { const s = await api('/api/miracle-bot'); box.innerHTML = mbJournalHtml(s.reads); const fv = document.getElementById('mbFavStatus'); if (fv) fv.innerHTML = mbFavHtml(s.favorable); const an = document.getElementById('mbAnalysis'); if (an) an.innerHTML = mbAnalysisHtml(s.analysis); } catch (_) {}
     }, 5000);
     async function miracleBotPage() {
       setNav('miracle-bot');
@@ -5092,8 +5099,10 @@ Faites-en bon usage !
           <div class="field"><label><input id="mbCautionOn" type="checkbox" ${(p.fav || {}).caution !== false ? 'checked' : ''}> Analyse toutes les 2 h à l’heure pile : annonce favorable / non favorable (prudence)</label></div>
           <div class="two-col"><div class="field"><label>Observer de (heure)</label><input id="mbCautionFrom" type="number" min="0" max="22" value="${(p.fav || {}).cautionFrom ?? 0}"></div>
           <div class="field"><label>à (heure)</label><input id="mbCautionTo" type="number" min="2" max="24" value="${(p.fav || {}).cautionTo ?? 24}"></div></div>
+          <div class="toolbar" style="margin:8px 0"><button class="button small primary" onclick="saveMiracleBot()">Enregistrer les alertes et les canaux</button> <button class="button small ghost" onclick="testMbCaution()">Tester l’alerte de prudence</button></div>
           <div id="mbFavStatus">${mbFavHtml(p.favorable)}</div>
         </div>
+        <div class="card" style="margin-bottom:16px"><h3>📊 Analyse en cours par canal</h3><div id="mbAnalysis">${mbAnalysisHtml(p.analysis)}</div></div>
         <div class="card" style="margin-bottom:16px"><h3>👁 Journal de lecture</h3><div id="mbJournal">${mbJournalHtml(p.reads)}</div></div>
         ${aiCard}
         <div class="card" style="margin-bottom:16px"><h3>État de chaque canal</h3>${chRows ? `<table class="table"><thead><tr><th>Canal</th><th>Phase</th><th>Écart max</th><th>Lecture</th></tr></thead><tbody>${chRows}</tbody></table>` : '<p class="small">Aucun canal surveillé pour le moment.</p>'}</div>
