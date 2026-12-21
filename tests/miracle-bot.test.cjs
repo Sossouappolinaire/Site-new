@@ -100,13 +100,13 @@ async function morning(startAt) {
   await run(at('12:30'));
   return { h, clock, run, sent: () => h.calls.filter((c) => c.method === 'sendMessage' && c.body.text.includes('HEURES FAVORABLES')) };
 }
-test('3 pertes entre 00h et 12h, suivi depuis la veille : une seule annonce, 14h à 22h', async () => {
+test('3 pertes entre 00h et 12h, suivi depuis la veille : une seule annonce par canal (observé + envoi par défaut), 14h à 22h', async () => {
   const r = await morning(Date.parse('2026-12-21T23:50:00Z'));
-  assert.equal(r.sent().length, 1);
-  assert.equal(r.sent()[0].body.chat_id, source);
+  assert.equal(r.sent().length, 2);
+  assert.deepEqual(r.sent().map((c) => c.body.chat_id).sort(), [source, destination].sort());
   assert.match(r.sent()[0].body.text, /de 14h00 à 22h00/);
   await r.run(Date.parse('2026-12-22T13:55:00Z'));
-  assert.equal(r.sent().length, 1);
+  assert.equal(r.sent().length, 2);
 });
 test('Lecture commencée à 02h ou à 10h : aucune annonce', async () => {
   for (const hm of ['02:00', '10:00']) assert.equal((await morning(Date.parse(`2026-12-22T${hm}:00Z`))).sent().length, 0);
@@ -123,13 +123,74 @@ async function afternoon(startAt, lost = false) {
   await run(at('14:40'));
   return h.calls.filter((c) => c.method === 'sendMessage' && c.body.text.includes('Sossou Kouamé'));
 }
-test('2 h sans perte : prudence de 16h à 18h, message différent pour chaque canal, une seule fois', async () => {
+test('2 h sans perte : prudence de 15h à 17h (heure actuelle +1 à +3), message différent pour chaque canal, une seule fois', async () => {
   const sent = await afternoon(Date.parse('2026-12-22T11:00:00Z'));
-  assert.equal(sent.length, 2);
-  for (const c of sent) { assert.match(c.body.text, /16h/); assert.match(c.body.text, /18h/); assert.match(c.body.text, /6 mises/); }
-  assert.notEqual(sent[0].body.text, sent[1].body.text);
+  assert.equal(sent.length, 2);   // 1 annonce dans chaque canal concerné, rien dans le canal d'envoi
+  assert.deepEqual(sent.map((c) => c.body.chat_id).sort(), [source, second].sort());
+  for (const c of sent) { assert.match(c.body.text, /15h/); assert.match(c.body.text, /17h/); assert.match(c.body.text, /6 mises/); assert.match(c.body.text, /prudence/i); }
+  assert.ok(new Set(sent.map((c) => c.body.text)).size >= 2);
 });
 test('Une perte dans la tranche, ou une tranche suivie en partie : pas d’alerte', async () => {
   assert.equal((await afternoon(Date.parse('2026-12-22T11:00:00Z'), true)).length, 0);
   assert.equal((await afternoon(Date.parse('2026-12-22T12:30:00Z'))).length, 0);
+});
+
+async function twoHours(texts, fav = null) {
+  const at = (hm) => Date.parse(`2026-12-22T${hm}:00Z`);
+  const clock = { t: at('11:00') };
+  const h = harness({ clock, local: { enabled: true, sources: [source], destinations: [destination], ...(fav ? { fav } : {}) } }); await h.bot.restoreFromDb();
+  const run = async (until) => { while (clock.t < until) { clock.t = Math.min(until, clock.t + 5 * 60000); await h.bot.monitorTick(); } };
+  await h.bot.monitorTick(); await run(at('12:40'));
+  for (let i = 0; i < texts.length; i++) await h.bot.onChannelPost({ chat: { id: source }, message_id: 70 + i, text: `⚜️ #${600 + i} | ♠️ | ${texts[i]}`, date: clock.t / 1000, edit_date: clock.t / 1000 });
+  await run(at('14:40'));
+  return h.calls.filter((c) => c.method === 'sendMessage' && c.body.text.includes('Sossou Kouamé'));
+}
+test('Canal réglé sur 3 rattrapages ou plus : 2 pertes (❌) dans les 2 h → heure +1 à +3 favorable', async () => {
+  const sent = await twoHours(['❌', '❌', '✅0️⃣']);
+  assert.equal(sent.length, 1);
+  for (const c of sent) { assert.match(c.body.text, /15h/); assert.match(c.body.text, /17h/); assert.match(c.body.text, /favorable/i); assert.doesNotMatch(c.body.text, /pas favorable/i); }
+});
+test('Seules les pertes du canal comptent : un ✅ de rattrapage 3 n’est pas une perte', async () => {
+  assert.equal((await twoHours(['❌', '✅3️⃣'])).length, 0);       // 1 perte : rien
+  assert.equal((await twoHours(['✅3️⃣', '✅4️⃣'])).length, 1);    // 0 perte : prudence (dans le canal concerné)
+});
+test('Canal réglé sur 1 ou 2 rattrapages : 4 pertes ou plus en 2 h → favorable, moins de 4 → non favorable', async () => {
+  const fav = { rattrapageBy: { [source]: 2 } };
+  for (const texts of [['❌', '❌', '❌'], ['❌'], ['✅0️⃣']]) {
+    const sent = await twoHours(texts, fav);
+    assert.equal(sent.length, 1, texts.join(' '));
+    for (const c of sent) { assert.match(c.body.text, /pas favorable/i); assert.match(c.body.text, /prudence/i); assert.match(c.body.text, /15h/); }
+  }
+  const ok = await twoHours(['❌', '❌', '❌', '❌', '✅0️⃣'], fav);
+  assert.equal(ok.length, 1);
+  for (const c of ok) { assert.match(c.body.text, /favorable/i); assert.doesNotMatch(c.body.text, /pas favorable/i); }
+});
+test('Analyse à l’heure pile : annoncée à 14h00, pas avant', async () => {
+  const at = (hm) => Date.parse(`2026-12-22T${hm}:00Z`);
+  const clock = { t: at('11:00') };
+  const h = harness({ clock, local: { enabled: true, sources: [source], destinations: [destination] } }); await h.bot.restoreFromDb();
+  const run = async (until) => { while (clock.t < until) { clock.t = Math.min(until, clock.t + 60000); await h.bot.monitorTick(); } };
+  const n = () => h.calls.filter((c) => c.method === 'sendMessage' && c.body.text.includes('Sossou Kouamé')).length;
+  await h.bot.monitorTick(); await run(at('12:40'));
+  await h.bot.onChannelPost({ chat: { id: source }, message_id: 90, text: '⚜️ #700 | ♠️ | ✅0️⃣', date: clock.t / 1000, edit_date: clock.t / 1000 });
+  await run(at('13:59')); assert.equal(n(), 0);
+  await run(at('14:01')); assert.equal(n(), 1);
+});
+
+test('Canal analysé seulement : lu, annonce dans ce canal uniquement, aucune prédiction retransmise ni annonce « soyez prêts »', async () => {
+  const watched = '-1004444444444';
+  const at = (hm) => Date.parse(`2026-12-22T${hm}:00Z`);
+  const clock = { t: at('11:00') };
+  const h = harness({ clock, local: { enabled: true, sources: [source], destinations: [destination], fav: { watchChannels: [watched] } } }); await h.bot.restoreFromDb();
+  const run = async (until) => { while (clock.t < until) { clock.t = Math.min(until, clock.t + 5 * 60000); await h.bot.monitorTick(); } };
+  await h.bot.monitorTick(); await run(at('12:40'));
+  const texts = ['❌', '❌', '✅0️⃣'];
+  for (let i = 0; i < texts.length; i++) await h.bot.onChannelPost({ chat: { id: watched }, message_id: 10 + i, text: `⚜️ #${800 + i} | ♠️ | ${texts[i]}`, date: clock.t / 1000, edit_date: clock.t / 1000 });
+  await h.bot.onChannelPost({ chat: { id: watched }, message_id: 20, text: '⚜️ #900 | ♥️ | ⏳', date: clock.t / 1000 });
+  await run(at('14:05'));
+  const sent = h.calls.filter((c) => c.method === 'sendMessage');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].body.chat_id, watched);
+  assert.match(sent[0].body.text, /15h/); assert.match(sent[0].body.text, /favorable/i);
+  assert.equal(h.calls.filter((c) => c.body && c.body.chat_id === destination).length, 0);
 });
