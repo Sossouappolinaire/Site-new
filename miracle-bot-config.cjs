@@ -3,12 +3,14 @@
 module.exports = {
   SOURCES: ["-1003329818758"],            // canaux à surveiller (plusieurs possibles, 20 au maximum)
   DESTINATIONS: ["-1005820015961"],       // canaux d'envoi des prédictions (plusieurs possibles) : chaque prédiction est envoyée dans tous
+  MIN_GAPS_BY_CHANNEL: {},   // nombre minimal d'écarts par canal, ex. { "-1003329818758": 2 } ; sinon MIN_GAPS (3) ci-dessous
   AUTO_START: true,   // active la surveillance toute seule au premier démarrage (une pause manuelle est respectée)
   // Annonce « soyez prêt » envoyée dans le canal d'envoi dès qu'une perte ou un R+3/R+4 arme la prochaine prédiction ; supprimée quand la prédiction est envoyée.
   // Variables : {duree} = écart maximal observé, {mises} = nombre de mises, {conseil} = une phrase de CONSEILS (différente à chaque annonce).
   MESSAGES: {
     "STAKES": 6,
     "MIN_GAPS": 3,
+    "DEFAULT_GAP": 600,   // secondes : durée annoncée tant qu'aucun écart (ni moyenne) n'est connu
     "ANNONCE": "✨━━━━━━━━━━━━━━━✨\n🔔 SOYEZ PRÊTS ! 🔔\n✨━━━━━━━━━━━━━━━✨\n\n🎯 Une nouvelle prédiction arrive\n⏳ dans moins de {duree}\n\n{conseil}\n\n⚜️ Restez concentrés et disciplinés ⚜️",
     "ANNONCE_SANS_DUREE": "✨━━━━━━━━━━━━━━━✨\n🔔 SOYEZ PRÊTS ! 🔔\n✨━━━━━━━━━━━━━━━✨\n\n🎯 Une nouvelle prédiction arrive\n⏳ très bientôt\n\n{conseil}\n\n⚜️ Restez concentrés et disciplinés ⚜️",
     "CONSEILS": [

@@ -44,6 +44,7 @@ const DEFAULT_MESSAGES = {
   STAKES: 6,
   MIN_GAPS: 3,           // nombre minimal d'écarts observés avant d'annoncer une durée
   MAX_GAP_KEEP: 10800,   // écarts > 3 h ignorés (pause de nuit, interruption du canal)
+  DEFAULT_GAP: 600,      // secondes : durée annoncée quand le canal n'a encore aucun écart mesuré (0 = « très bientôt »)
   GAP_WINDOW: 7200,      // secondes : le calcul de l'écart de chaque canal ne garde que les 2 dernières heures (il « reprend » en continu toutes les 2 h)
   ANNONCE: '✨━━━━━━━━━━━━━━━✨\n🔔 SOYEZ PRÊTS ! 🔔\n✨━━━━━━━━━━━━━━━✨\n\n🎯 Une nouvelle prédiction arrive\n⏳ dans moins de {duree}\n\n{conseil}\n\n⚜️ Restez concentrés et disciplinés ⚜️',
   ANNONCE_SANS_DUREE: '✨━━━━━━━━━━━━━━━✨\n🔔 SOYEZ PRÊTS ! 🔔\n✨━━━━━━━━━━━━━━━✨\n\n🎯 Une nouvelle prédiction arrive\n⏳ très bientôt\n\n{conseil}\n\n⚜️ Restez concentrés et disciplinés ⚜️',
@@ -73,33 +74,42 @@ const FAV_TEXT = '✨━━━━━━━━━━━━━━━✨\n🟢 HEUR
 // prudence : 2 h (tranches paires) sans aucune perte → alerte pour la tranche qui commence 2 h plus tard
 const BLOCK_MS = 2 * 3600 * 1000;
 const CAUTION_TEXTS = [
-  "⚠️ PRUDENCE\n\nDe {debut}h à {fin}h, faites attention aux prédictions de {canal} : ne misez pas tout de suite, attendez au moins 2 pertes, même non consécutives.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🛑 ALERTE MISE\n\nPour {canal}, entre {debut}h et {fin}h, gardez votre argent au début : laissez passer au moins 2 pertes (pas forcément à la suite) avant de miser.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🔶 ATTENTION\n\nLes prédictions de {canal} entre {debut}h et {fin}h demandent de la patience : pas de mise avant d’avoir vu 2 pertes, consécutives ou non.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🚧 ZONE DE PRUDENCE\n\nConseil pour {canal} : de {debut}h à {fin}h, observez d’abord. Misez seulement après au moins 2 pertes, même séparées.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "👀 RESTEZ VIGILANTS\n\nDe {debut}h à {fin}h, faites attention aux prédictions de {canal} : ne misez pas tout de suite, attendez au moins 2 pertes, même non consécutives.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "⚠️ PRUDENCE\n\nPour {canal}, entre {debut}h et {fin}h, gardez votre argent au début : laissez passer au moins 2 pertes (pas forcément à la suite) avant de miser.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🛑 ALERTE MISE\n\nLes prédictions de {canal} entre {debut}h et {fin}h demandent de la patience : pas de mise avant d’avoir vu 2 pertes, consécutives ou non.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🔶 ATTENTION\n\nConseil pour {canal} : de {debut}h à {fin}h, observez d’abord. Misez seulement après au moins 2 pertes, même séparées.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🚧 ZONE DE PRUDENCE\n\nDe {debut}h à {fin}h, faites attention aux prédictions de {canal} : ne misez pas tout de suite, attendez au moins 2 pertes, même non consécutives.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "👀 RESTEZ VIGILANTS\n\nPour {canal}, entre {debut}h et {fin}h, gardez votre argent au début : laissez passer au moins 2 pertes (pas forcément à la suite) avant de miser.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "⚠️ PRUDENCE\n\nLes prédictions de {canal} entre {debut}h et {fin}h demandent de la patience : pas de mise avant d’avoir vu 2 pertes, consécutives ou non.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🛑 ALERTE MISE\n\nConseil pour {canal} : de {debut}h à {fin}h, observez d’abord. Misez seulement après au moins 2 pertes, même séparées.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🔶 ATTENTION\n\nDe {debut}h à {fin}h, faites attention aux prédictions de {canal} : ne misez pas tout de suite, attendez au moins 2 pertes, même non consécutives.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🚧 ZONE DE PRUDENCE\n\nPour {canal}, entre {debut}h et {fin}h, gardez votre argent au début : laissez passer au moins 2 pertes (pas forcément à la suite) avant de miser.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "👀 RESTEZ VIGILANTS\n\nLes prédictions de {canal} entre {debut}h et {fin}h demandent de la patience : pas de mise avant d’avoir vu 2 pertes, consécutives ou non.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "⚠️ PRUDENCE\n\nConseil pour {canal} : de {debut}h à {fin}h, observez d’abord. Misez seulement après au moins 2 pertes, même séparées.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🛑 ALERTE MISE\n\nDe {debut}h à {fin}h, faites attention aux prédictions de {canal} : ne misez pas tout de suite, attendez au moins 2 pertes, même non consécutives.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🔶 ATTENTION\n\nPour {canal}, entre {debut}h et {fin}h, gardez votre argent au début : laissez passer au moins 2 pertes (pas forcément à la suite) avant de miser.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "🚧 ZONE DE PRUDENCE\n\nLes prédictions de {canal} entre {debut}h et {fin}h demandent de la patience : pas de mise avant d’avoir vu 2 pertes, consécutives ou non.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
-  "👀 RESTEZ VIGILANTS\n\nConseil pour {canal} : de {debut}h à {fin}h, observez d’abord. Misez seulement après au moins 2 pertes, même séparées.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "⚠️ PRUDENCE\n\nDe {debut}h à {fin}h, ce ne sera pas favorable pour {canal} : prudence dans vos mises.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "🛑 ALERTE MISE\n\nPour {canal}, de {debut}h à {fin}h ce ne sera pas favorable : prudence dans vos mises.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "🔶 ATTENTION\n\nDe {debut}h à {fin}h, les prédictions de {canal} ne seront pas favorables : prudence dans vos mises.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "🚧 ZONE DE PRUDENCE\n\nConseil pour {canal} : de {debut}h à {fin}h, ce ne sera pas favorable. Prudence dans vos mises.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "👀 RESTEZ VIGILANTS\n\nDe {debut}h à {fin}h, {canal} ne sera pas favorable : misez avec prudence.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "⚠️ PRUDENCE\n\nPour {canal}, entre {debut}h et {fin}h, ce ne sera pas favorable : prudence dans vos mises.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire"
 ];
+// 2 pertes (✅ rattrapage ≥ 3 ou ❌) dans les 2 h : la période qui suit est annoncée favorable
+const FAV_2H_TEXTS = [
+  "🟢 HEURE FAVORABLE 🟢\n\n🕑 De {debut}h à {fin}h, les prédictions de {canal} seront favorables.\n\n⚠️ Aucun gain n’est garanti : misez avec prudence.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "✅ BONNE PÉRIODE ✅\n\nPour {canal}, de {debut}h à {fin}h, ce sera favorable.\n\n⚠️ Aucun gain n’est garanti : restez prudents.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "🟢 FAVORABLE 🟢\n\nDe {debut}h à {fin}h, {canal} sera favorable.\n\n⚠️ Aucun gain n’est garanti : gardez votre discipline.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire",
+  "🕑 HEURE FAVORABLE\n\nEntre {debut}h et {fin}h, les prédictions de {canal} seront favorables.\n\n⚠️ Aucun gain n’est garanti : misez avec prudence.\n\n💰 N’oubliez pas de rester sur vos 6 mises.\n✍️ Sossou Kouamé Appolinaire"
+];
+// rattrapages configurés PAR canal (id → 0 à 4) ; un canal absent prend le réglage général « Rattrapages du canal »
+function normalizeBy(v) {
+  const out = {};
+  const put = (k, val) => { const key = String(k).trim(); const i = parseInt(val, 10); if (key && Number.isFinite(i)) out[key] = Math.max(0, Math.min(4, i)); };
+  if (typeof v === 'string') v.split(/[,;\n]+/).forEach((part) => { const mt = part.match(/^\s*(\S+?)\s*[=:]\s*(\d)\s*$/); if (mt) put(mt[1], mt[2]); });
+  else if (v && typeof v === 'object') Object.entries(v).forEach(([k, val]) => put(k, val));
+  return out;
+}
+// canaux à ANALYSER seulement (heures favorables / prudence) : lus par le bot, sans aucune prédiction retransmise ; l'annonce part dans le canal lui-même
+function normalizeWatch(v) {
+  const list = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[\s,;]+/);
+  const out = [];
+  for (const raw of list) { let t = String(raw == null ? '' : raw).trim(); if (!t) continue; t = t.replace(/^https?:\/\/t\.me\//i, '@'); if (!out.includes(t)) out.push(t); }
+  return out.slice(0, 20);
+}
+const isChannelId = (id) => /^-100\d+$/.test(id) || /^@[A-Za-z][A-Za-z0-9_]{4,}$/.test(id);
 function normalizeFav(f) {
   const x = f && typeof f === 'object' ? f : {};
   const n = (v, lo, hi, def) => { const i = parseInt(v, 10); return Number.isFinite(i) ? Math.max(lo, Math.min(hi, i)) : def; };
   const start = n(x.start, 13, 23, 14);
-  const from = n(x.cautionFrom, 0, 22, 12);
-  return { caution: x.caution !== false, cautionFrom: from, cautionTo: n(x.cautionTo, from + 2, 24, Math.max(22, from + 2)), enabled: x.enabled !== false, minLosses: n(x.minLosses, 1, 50, 3), rattrapage: n(x.rattrapage, 0, 4, 4), start, end: n(x.end, start + 1, 24, Math.max(22, start + 1)), target: FAV_TARGETS.includes(x.target) ? x.target : 'source' };
+  const from = n(x.cautionFrom, 0, 22, 0);
+  return { caution: x.caution !== false, cautionFrom: from, cautionTo: n(x.cautionTo, from + 2, 24, 24), enabled: x.enabled !== false, minLosses: n(x.minLosses, 1, 50, 3), rattrapage: n(x.rattrapage, 0, 4, 4), favLosses: n(x.favLosses, 1, 20, 2), favLossesLow: n(x.favLossesLow, 1, 20, 4), rattrapageBy: normalizeBy(x.rattrapageBy), watchChannels: normalizeWatch(x.watchChannels), start, end: n(x.end, start + 1, 24, Math.max(22, start + 1)), target: FAV_TARGETS.includes(x.target) ? x.target : 'both' };
 }
 const emptyWatch = () => ({ last: 0, since: {}, preds: {}, results: {}, done: {}, warned: {}, variant: 0 });
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -115,7 +125,7 @@ function noteDaily(source, post, parsed) {
   if (parsed.status === 'pending') return;
   const at = w.preds[key] || Date.now();   // l'heure de la PRÉDICTION compte, pas celle du résultat
   const bag = w.results[source] || (w.results[source] = {});
-  bag[dayOf(at) + ':' + parsed.target] = { at, lost };
+  bag[dayOf(at) + ':' + parsed.target] = { at, lost, x: parsed.status === 'lost' ? -1 : (parsed.rank || 0) };   // x : -1 = ❌, sinon rang du ✅ (sert à la prudence : rattrapage ≥ 3 = perte)
 }
 const resultsBetween = (id, from, to) => Object.values(m.watch.results[id] || {}).filter((r) => r.at >= from && r.at < to);
 // preuve de lecture continue : une date « suivi depuis » par canal, remise à zéro après une coupure
@@ -125,7 +135,7 @@ function heartbeat(now) {
   const before = w.last; const cut = !before || now - before > FAV_GAP_MS;
   let changed = cut || Math.floor(now / 60000) !== Math.floor(before / 60000);
   const since = {};
-  for (const id of m.sources) { since[id] = !cut && w.since[id] ? w.since[id] : now; if (since[id] === now) changed = true; }
+  for (const id of analysisIds()) { since[id] = !cut && w.since[id] ? w.since[id] : now; if (since[id] === now) changed = true; }
   w.since = since; w.last = now;
   if (changed) {
     const old = now - 36 * 3600 * 1000;
@@ -137,6 +147,7 @@ function heartbeat(now) {
 }
 const coveredToday = (id, now) => !!m.watch.since[id] && m.watch.since[id] <= midnightOf(now);
 const lossesToday = (id, now) => resultsBetween(id, midnightOf(now), midnightOf(now) + 12 * 3600 * 1000).filter((r) => r.lost).length;
+const analysisIds = () => [...new Set([...m.sources, ...normalizeFav(m.fav).watchChannels])];   // canaux surveillés + canaux analysés seulement
 const chatsFor = (f, id) => [...new Set([...(f.target !== 'destinations' ? [id] : []), ...(f.target !== 'source' ? m.destinations : [])])];
 const nameIn = (chat, id) => (chat === id || !m.channelTitles[id] ? 'ce canal' : '« ' + m.channelTitles[id] + ' »');
 async function favorableTick(now = Date.now()) {
@@ -158,20 +169,35 @@ async function favorableTick(now = Date.now()) {
     persist();
   }
 }
+// Analyse de chaque canal toutes les 2 h, à l'HEURE PILE (00h, 02h, 04h… heure d'Abidjan = UTC), sur la tranche de 2 h qui vient de finir.
+// On ne compte QUE les pertes du canal (❌). Le nombre de rattrapages RÉGLÉ pour ce canal décide :
+//   • canal réglé sur 1 ou 2 rattrapages : 4 pertes ou plus dans la tranche → heure actuelle +1 à +3 annoncée FAVORABLE ;
+//     moins de 4 pertes → annoncée NON favorable (prudence dans les mises) ;
+//   • canal réglé sur 3 rattrapages ou plus : 2 pertes ou plus → FAVORABLE ; aucune perte → NON favorable ; une seule perte → pas d'annonce.
+//   (aucun résultat lu dans la tranche, ou canal pas suivi pendant toute la tranche → pas d'annonce)
+const CAUTION_LATE_MS = 30 * 60 * 1000;   // une analyse manquée (arrêt du site) n'est pas annoncée plus de 30 min après l'heure pile
+const cautionLost = (r) => (r.x === undefined ? !!r.lost : r.x === -1);
+const channelR = (f, id) => (Object.prototype.hasOwnProperty.call(f.rattrapageBy, id) ? f.rattrapageBy[id] : f.rattrapage);
 async function cautionTick(now = Date.now()) {
   const f = normalizeFav(m.fav); if (!f.caution || !m.enabled) return;
   const end = Math.floor(now / BLOCK_MS) * BLOCK_MS; const start = end - BLOCK_MS;   // UTC = heure d'Abidjan
   const hour = new Date(start).getUTCHours();
-  if (now - end < 10 * 60 * 1000 || hour < f.cautionFrom || hour + 2 > f.cautionTo) return;   // 10 min pour les derniers résultats
-  const debut = (new Date(end).getUTCHours() + 2) % 24; const fin = debut + 2;
-  for (const id of m.sources) {
+  if (now - end > CAUTION_LATE_MS || hour < f.cautionFrom || hour + 2 > f.cautionTo) return;
+  const current = new Date(end).getUTCHours();   // heure actuelle au moment de l'annonce
+  const debut = (current + 1) % 24; const fin = (current + 3) % 24;
+  for (const id of analysisIds()) {
     const key = id + ':' + start;
     if (m.watch.warned[key] || !(m.watch.since[id] <= start)) continue;
     const seen = resultsBetween(id, start, end);
-    if (!seen.length || seen.some((r) => r.lost)) continue;   // aucun résultat lu = on ne conclut rien
-    const list = Array.isArray(MESSAGES.PRUDENCE) && MESSAGES.PRUDENCE.length ? MESSAGES.PRUDENCE : CAUTION_TEXTS;
-    const mark = m.watch.warned[key] = { at: now, debut, fin, failed: [] };
-    const chats = chatsFor(f, id); const first = m.watch.variant; m.watch.variant = (first + chats.length) % list.length;
+    if (!seen.length) continue;   // aucun résultat lu = on ne conclut rien
+    const losses = seen.filter(cautionLost).length;
+    const rc = channelR(f, id); const need = rc >= 3 ? f.favLosses : f.favLossesLow;
+    const kind = losses >= need ? 'favorable' : (rc < 3 ? 'prudence' : (losses === 0 ? 'prudence' : null));
+    if (!kind) continue;
+    const custom = kind === 'favorable' ? MESSAGES.FAVORABLE_2H : MESSAGES.PRUDENCE;
+    const list = Array.isArray(custom) && custom.length ? custom : (kind === 'favorable' ? FAV_2H_TEXTS : CAUTION_TEXTS);
+    const mark = m.watch.warned[key] = { at: now, debut, fin, kind, losses, rattrapage: rc, failed: [] };
+    const chats = [id]; const first = m.watch.variant; m.watch.variant = (first + chats.length) % list.length;   // l'annonce part dans le canal concerné (celui qui est analysé), jamais ailleurs
     persist(); await waitDb();   // réservé AVANT l'envoi
     for (let i = 0; i < chats.length; i++) {
       const text = String(list[(first + i) % list.length]).split('{debut}').join(debut).split('{fin}').join(fin).split('{canal}').join(nameIn(chats[i], id));
@@ -183,7 +209,7 @@ async function cautionTick(now = Date.now()) {
 }
 const lastWarning = (id) => Object.entries(m.watch.warned).filter(([k]) => k.startsWith(id + ':')).map(([, v]) => v).sort((a, b) => b.at - a.at)[0] || null;
 function favorableStatus(now = Date.now()) {
-  return m.sources.map((id) => ({ id, title: m.channelTitles[id] || '', losses: lossesToday(id, now), complete: coveredToday(id, now), since: m.watch.since[id] || null, done: (m.watch.done[dayOf(now)] || {})[id] || null, warning: lastWarning(id) }));
+  return analysisIds().map((id) => ({ id, title: m.channelTitles[id] || '', losses: lossesToday(id, now), complete: coveredToday(id, now), since: m.watch.since[id] || null, done: (m.watch.done[dayOf(now)] || {})[id] || null, warning: lastWarning(id) }));
 }
 
 const initial = () => ({
@@ -305,7 +331,9 @@ function recentGaps(channel, now = Date.now()) {
   const limit = now - gapWindowMs();
   return ((channel && channel.gapLog) || []).filter((g) => g && g.at >= limit && g.s > 0);
 }
-function maxGap(channel, minGaps = MESSAGES.MIN_GAPS, now = Date.now()) {
+// nombre minimal d'écarts avant d'annoncer le plus grand : propre à chaque canal (channel.minGaps, voir MIN_GAPS_BY_CHANNEL), sinon MIN_GAPS
+const minGapsOf = (channel) => { const n = parseInt(channel && channel.minGaps, 10); return Number.isFinite(n) && n >= 1 ? Math.min(n, 50) : Math.max(1, Number(MESSAGES.MIN_GAPS) || 3); };
+function maxGap(channel, minGaps = minGapsOf(channel), now = Date.now()) {
   const gaps = recentGaps(channel, now);
   return gaps.length >= minGaps ? Math.max(...gaps.map((g) => g.s)) : null;
 }
@@ -317,6 +345,7 @@ function trackGap(channel, post, parsed, fresh) {
     if (gap > 0 && gap <= Math.min(MESSAGES.MAX_GAP_KEEP, gapWindowMs() / 1000)) {
       channel.gapLog = recentGaps(channel); channel.gapLog.push({ at: t, s: gap });
       if (channel.gapLog.length > 200) channel.gapLog.splice(0, channel.gapLog.length - 200);
+      channel.avgGap = Math.round(channel.gapLog.reduce((a, g) => a + g.s, 0) / channel.gapLog.length);   // écart moyen du canal, gardé après la remise à zéro
     }
   }
   if (channel.lastPredAt == null || t > channel.lastPredAt) channel.lastPredAt = t;
@@ -325,8 +354,20 @@ function pickConseil(count, last) {
   if (count <= 1) return 0;
   let i = Math.floor(Math.random() * count); if (i === last) i = (i + 1) % count; return i;
 }
+// Durée annoncée (« dans moins de … ») : toujours propre au canal. 1) assez d'écarts récents → le plus grand ; 2) au moins un écart récent ;
+// 3) sinon l'écart moyen gardé du canal ; 4) à défaut, durée par défaut réglable (DEFAULT_GAP). null seulement si DEFAULT_GAP = 0.
+function estimateGap(channel) {
+  const strict = maxGap(channel);                       // assez d'écarts (minimum propre au canal) → le plus grand
+  if (strict !== null) return strict;
+  const avg = Number(channel && channel.avgGap);        // remise à zéro / pas assez d'écarts → l'écart MOYEN du canal « passe pour lui »
+  if (Number.isFinite(avg) && avg > 0) return avg;
+  const recent = recentGaps(channel);
+  if (recent.length) return Math.max(...recent.map((g) => g.s));
+  const def = Number(MESSAGES.DEFAULT_GAP);
+  return Number.isFinite(def) && def > 0 ? def : null;
+}
 function announcementText(channel, conseilIndex) {
-  const gap = maxGap(channel);
+  const gap = estimateGap(channel);
   const list = Array.isArray(MESSAGES.CONSEILS) && MESSAGES.CONSEILS.length ? MESSAGES.CONSEILS : DEFAULT_MESSAGES.CONSEILS;
   const template = gap === null ? MESSAGES.ANNONCE_SANS_DUREE : MESSAGES.ANNONCE;
   return String(template).split('{conseil}').join(list[conseilIndex % list.length]).split('{duree}').join(gap === null ? '' : formatDuration(gap)).split('{mises}').join(String(MESSAGES.STAKES));
@@ -517,6 +558,14 @@ async function retryEdits(record) {
 }
 async function processPost(post) {
   const source = sourceId(post, m.sources);
+  if (!source) {   // canal analysé seulement (heures favorables / prudence) : on lit les résultats, aucun cycle ni retransmission
+    const watched = sourceId(post, normalizeFav(m.fav).watchChannels);
+    if (watched) {
+      const wtext = post.text != null ? post.text : post.caption; const wp = parsePrediction(wtext);
+      if (wp && Number.isInteger(post.message_id)) { noteDaily(watched, post, wp); if (post.chat && post.chat.title) m.channelTitles[watched] = String(post.chat.title).slice(0, 120); persist(); }
+    }
+    return;
+  }
   const text = post.text != null ? post.text : post.caption;
   const parsed = parsePrediction(text);
   if (source) {   // diagnostic : le canal est bien lu ? ses messages sont-ils reconnus ?
@@ -530,6 +579,7 @@ async function processPost(post) {
   noteDaily(source, post, parsed);
   if (post.chat && post.chat.title) m.channelTitles[source] = String(post.chat.title).slice(0, 120);
   const channel = m.channels[source] || (m.channels[source] = { phase: 'waiting', lastMessageId: 0, lastTarget: null });
+  if (channel.minGaps == null && seed.MIN_GAPS_BY_CHANNEL && seed.MIN_GAPS_BY_CHANNEL[source]) channel.minGaps = clampInt(seed.MIN_GAPS_BY_CHANNEL[source], 1, 50, MESSAGES.MIN_GAPS);
   const forwarded = m.history.find((h) => h.source === source && h.sourceMessageId === post.message_id);
   if (forwarded) {
     const next = messageFor(forwarded.format || 0, forwarded.maxR != null ? forwarded.maxR : DEFAULT_MAX_R, parsed, text);
@@ -610,7 +660,7 @@ async function processPost(post) {
 
 // ── réception : publications transmises par le bot du site ──────────────────────────────────────────────────────────────
 function onChannelPost(post) {
-  if (!post || !post.chat || !sourceId(post, m.sources)) return Promise.resolve();
+  if (!post || !post.chat || !(sourceId(post, m.sources) || sourceId(post, normalizeFav(m.fav).watchChannels))) return Promise.resolve();
   const at = post.edit_date || post.date;
   if (m.since && Number.isFinite(at) && at < m.since - 60) return Promise.resolve();   // antérieur à l'activation
   return locked(async () => {
@@ -737,7 +787,14 @@ async function configureLocked(input = {}) {
   if (input.notify && typeof input.notify === 'object') notify = normalizeNotify({ ...notify, ...input.notify });
   let ai = m.ai || { ...DEFAULT_AI };
   if (input.ai && typeof input.ai === 'object') ai = normalizeAi({ ...ai, ...input.ai });
-  if (input.fav && typeof input.fav === 'object') m.fav = normalizeFav({ ...m.fav, ...input.fav });
+  if (input.fav && typeof input.fav === 'object') {
+    if (input.fav.watchChannels !== undefined) {
+      const w = normalizeWatch(input.fav.watchChannels);
+      if (w.some((id) => !isChannelId(id))) throw new Error('Canaux à analyser : utilisez des identifiants -100… ou @nom (un par ligne, 20 au maximum).');
+      if (w.some((id) => destinations.includes(id))) throw new Error('Un canal analysé ne peut pas être un canal d’envoi des prédictions : les messages se mélangeraient.');
+    }
+    m.fav = normalizeFav({ ...m.fav, ...input.fav });
+  }
   const changed = destinations.join() !== m.destinations.join() || sources.join() !== m.sources.join();
   let paused = false;
   if (changed) {
