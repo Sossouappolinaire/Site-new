@@ -1,0 +1,74 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sabot Prédiction</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f0;--card:#fff;--ink:#10231c;--mute:#5d7068;--line:#d3ded8;--j:#1666c5;--b:#c62f3b;--ok:#0f7a50}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1a15;--card:#132a22;--ink:#e9f2ee;--mute:#93aca1;--line:#27463a;--j:#6db2ff;--b:#ff7680;--ok:#49d19b}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:14px}
+h1{font:700 28px Georgia,serif;margin:0}h2{font:700 18px Georgia,serif;margin:0 0 8px}
+p{margin:4px 0;color:var(--mute)}
+section{background:var(--card);border-radius:12px;padding:14px;margin-top:12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.j{border-top:5px solid var(--j)}.b{border-top:5px solid var(--b)}
+.row{display:grid;grid-template-columns:28px 1fr 92px;gap:8px;align-items:center;margin:6px 0;text-align:right}
+.bar{height:10px;background:var(--bg);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--c,var(--ok));transition:width .5s}
+.hand{font-size:22px;font-weight:700;min-height:32px}
+#pred{font:700 24px Georgia,serif}
+button{font:inherit;padding:9px 14px;margin:6px 6px 0 0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}input{display:block;width:100%;box-sizing:border-box;font:inherit;padding:10px;margin:6px 0;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+ul{list-style:none;padding:0;margin:0}
+.ok{color:var(--ok)}.ko,#err{color:var(--b)}
+</style></head><body><main>
+<p><a href="/" style="color:inherit">← Retour au site</a></p>
+<h1>Sabot Prédiction</h1><p id="status">Connexion…</p><p id="err" role="alert"></p>
+<button id="pause" aria-pressed="false">Mettre en pause</button><button id="reset">Nouveau sabot</button>
+<section><h2 id="pred">En attente d’un jeu terminé</h2>
+<p id="used"></p><div class="bar"><i id="usedBar"></i></div>
+<p id="score"></p><div class="bar"><i id="scoreBar"></i></div>
+<p id="rand"></p><div class="bar" style="--c:var(--mute)"><i id="randBar"></i></div></section>
+<section><h2>Telegram</h2><p id="tgState"></p>
+<form id="tg"><input name="chat" placeholder="ID du canal (-100…)" required><select name="format" aria-label="Format de prédiction"><option value="0">Format d’origine</option><option value="109">Format 109</option><option value="110">Format 110</option><option value="111">Format 111</option><option value="112">Format 112</option><option value="113">Format 113</option><option value="114">Format 114</option><option value="115">Format 115</option><option value="116">Format 116</option><option value="117">Format 117</option><option value="118">Format 118</option><option value="119">Format 119</option><option value="120">Format 120</option><option value="121">Format 121</option><option value="122">Format 122</option><option value="123">Format 123</option><option value="124">Format 124</option><option value="125">Format 125</option><option value="126">Format 126</option><option value="127">Format 127</option><option value="128">Format 128</option></select><select name="maxR" aria-label="Nombre de rattrapages"><option value="0">0 rattrapage</option><option value="1">1 rattrapage</option><option value="2">2 rattrapages</option><option value="3" selected>3 rattrapages</option><option value="4">4 rattrapages</option><option value="5">5 rattrapages</option></select><button>Enregistrer et activer</button></form><p id="tgMsg" role="status"></p></section>
+<section><h2>Probabilité de la prochaine carte</h2><div id="all"></div></section>
+<div class="two">
+<section class="j" style="--c:var(--j)"><h2>Joueur</h2><div class="hand" id="pNow"></div><p>Part de chaque couleur dans ses cartes</p><div id="pSuits"></div><ul id="pList"></ul></section>
+<section class="b" style="--c:var(--b)"><h2>Banquier</h2><div class="hand" id="bNow"></div><p>Part de chaque couleur dans ses cartes</p><div id="bSuits"></div><ul id="bList"></ul></section>
+</div>
+<section><h2>20 derniers jeux vérifiés</h2>
+<div id="filters"><button data-f="all" aria-pressed="true">Tous</button><button data-f="ok" aria-pressed="false">Réussis</button><button data-f="ko" aria-pressed="false">Ratés</button></div>
+<ul id="hist"></ul></section>
+<p>Une probabilité n’est pas une garantie de gain. Si les cartes sont remélangées à chaque partie, ce comptage n’apporte rien.</p>
+</main><script>
+const $=id=>document.getElementById(id);let paused=false,filter='all',data;
+const row=(s,w,t)=>`<div class="row"><span>${s}</span><div class="bar"><i style="width:${w}%"></i></div><span>${t}</span></div>`;
+const meter=(id,v)=>$(id).style.width=Math.min(v,100)+'%';
+function draw(){
+  const d=data,pc=(a,b)=>b?100*a/b:0;
+  $('err').textContent=d.error||'';
+  $('status').textContent=`${d.counted} jeux comptés, ${d.missed} manqués, ${d.imports} repris de Supabase. ${d.reason}.`;
+  if(d.pred)$('pred').textContent=`⚜️ #${d.pred.game} : ${d.pred.suit} chez le joueur (jusqu’à +${d.pred.max})`;
+  else $('pred').textContent=d.tie?'Égalité : pas de prédiction':'En attente d’un jeu terminé';
+  $('used').textContent=`Sabot : ${312-d.total} cartes sorties sur 312`;meter('usedBar',pc(312-d.total,312));
+  $('score').textContent=`Stratégie : ${pc(d.hits,d.tests).toFixed(1)} % de réussite (${d.hits}/${d.tests})`;meter('scoreBar',pc(d.hits,d.tests));
+  $('rand').textContent=`Au hasard, avec ${d.maxR+1} essai(s) (estimation) : ${(100*d.random).toFixed(1)} %`;meter('randBar',100*d.random);
+  $('tgState').textContent=d.telegram.error?'Erreur : '+d.telegram.error:d.telegram.ready?'Envoi activé (bot du site)':'Non configuré : indiquez l’ID du canal (le token vient de la configuration du site)';
+  $('all').innerHTML=d.suits.map(s=>row(s.suit,s.p,`${s.p.toFixed(1)} % (${s.left})`)).join('');
+  for(const [k,side,val] of [['p','player','playerValue'],['b','banker','bankerValue']]){
+    const c=d.side[side],t=Object.values(c).reduce((a,b)=>a+b,0),g=d.games[0];
+    $(k+'Suits').innerHTML=Object.keys(c).map(s=>row(s,pc(c[s],t),`${pc(c[s],t).toFixed(1)} % (${c[s]})`)).join('');
+    $(k+'Now').textContent=g?`n° ${g.number} : ${g[side].join(' ')||'en attente'} (${g[val]??'–'})`:'';
+    $(k+'List').innerHTML=d.games.slice(1).map(g=>`<li><span>n° ${g.number}</span><span>${g[side].join(' ')}</span><b>${g[val]??'–'}</b></li>`).join('');
+  }
+  $('hist').innerHTML=d.history.filter(h=>filter==='all'||(filter==='ok')===h.hit).map(h=>`<li><span>n° ${h.game}</span><span>prédit ${h.suit}</span><span>J ${h.player.join(' ')}</span><b class="${h.hit?'ok':'ko'}">${h.result}</b></li>`).join('')||'<li>Aucun jeu à afficher</li>';
+}
+async function load(){
+  try{const r=await fetch('/sabot/api/state');if(!r.ok)throw 0;data=await r.json();draw()}
+  catch(e){$('err').textContent='Serveur injoignable. Nouvel essai en cours.'}
+}
+(async function loop(){if(!paused)await load();setTimeout(loop,1000)})();
+$('pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Reprendre':'Mettre en pause';e.target.setAttribute('aria-pressed',paused)};
+$('reset').onclick=async()=>{await fetch('/sabot/api/reset',{method:'POST'});load()};
+$('tg').onsubmit=async e=>{e.preventDefault();$('tgMsg').textContent='Envoi…';
+  try{const r=await fetch('/sabot/api/telegram',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});$('tgMsg').textContent=await r.text();if(r.ok)e.target.reset()}
+  catch{$('tgMsg').textContent='Serveur injoignable'}};
+$('filters').onclick=e=>{if(!e.target.dataset.f)return;filter=e.target.dataset.f;for(const b of $('filters').children)b.setAttribute('aria-pressed',b===e.target);if(data)draw()};
+</script></body></html>
