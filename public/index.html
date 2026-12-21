@@ -312,7 +312,6 @@
         <a href="#/canaux" data-nav="canaux">Canaux</a>
         <a href="#/strategies" data-nav="strategies">Stratégies</a>
         <a href="#/ai-repair" data-nav="ai-repair">🛠 Réparation IA</a>
-        <a href="#/ai-created" data-nav="ai-created">Créé par moi avec IA</a>
         <a href="#/after-loss" data-nav="after-loss">Après perte</a>
         <a href="#/suit-streak" data-nav="suit-streak">Répétition costume</a>
         <a href="#/suit-break" data-nav="suit-break">Rupture costume</a>
@@ -327,7 +326,6 @@
         <a href="#/canal-telegram" data-nav="canal-telegram">📲 Canal Telegram</a>
         <a href="#/overlap" data-nav="overlap">Chevauchement</a>
         <a href="#/copy-announce" data-nav="copy-announce">Copie et annonce</a>
-        <a href="#/bet-type" data-nav="bet-type">Type de mise</a>
         <a href="#/test" data-nav="test">🧪 Test</a>
         <a href="#/loss-next" data-nav="loss-next">📉 Perte → 3ᵉ</a>
         <a href="#/loss-series" data-nav="loss-series">🔁 Série après perte</a>
@@ -346,8 +344,6 @@
         <a href="#/cards-count" data-nav="cards-count">Comptage 2/2</a>
         <a href="#/draw-two-three" data-nav="draw-two-three">⚖️ Nul / 2-3</a>
         <a href="#/victoire-vb" data-nav="victoire-vb">⚔️ Victoire V1 / V2</a>
-        <a href="#/vip" data-nav="vip">VIP</a>
-        <a href="#/formation" data-nav="formation">Formation</a>
         <a href="#/diagnostics" data-nav="settings">Envois</a>
         <a href="#/database" data-nav="database">Base de données</a>
         <a href="#/formats" data-nav="formats">Formats</a>
@@ -616,6 +612,7 @@
 
       <div class="home-section-label">Stratégies de prédiction</div>
       <div class="home-grid">
+        ${card('#/sabot', '🎴', 'Sabot Prédiction', 'Comptage du sabot en direct et envoi Telegram (base séparée)', "location.href='/sabot'")}
         ${card('#/strategies', '🎯', 'Stratégies', `${(snapshot.strategies||[]).length} stratégie(s)`)}
         ${card('#/victoire-vb', '⚔️', 'Victoire V1 / V2', `${(snapshot.victoireVb?.sentCount) || 0} prédiction(s) • ${(snapshot.victoireVb?.rules || []).length} déclencheur(s) • ${(snapshot.victoireVb?.won) || 0} gagnée(s) • ${(snapshot.victoireVb?.lost) || 0} perdue(s)`)}
         ${card('#/best-weak', '⚡', 'Meilleur + plus faible', `${((snapshot.bestWeakTop || {}).configs || []).length} configuration(s) · voir / modifier`)}
@@ -637,7 +634,6 @@
         ${card('#/suit-break', '⚡', 'Rupture de costume', `${(snapshot.suitBreak?.trackers || []).length} source(s) suivie(s)`)}
         ${card('#/overlap', '⏱️', 'Chevauchement de prédictions', `${(snapshot.overlap?.trackers || []).length} source(s) suivie(s)`)}
         ${card('#/copy-announce', '📣', 'Copie et annonce', `${(snapshot.copyAnnounce?.rules || []).length} règle(s)`)}
-        ${card('#/bet-type', '🎲', 'Type de mise', `${(snapshot.betType?.trackers || []).length} configuration(s)`)}
       </div>
 
       <div class="home-section-label">Analyse des pertes</div>
@@ -661,13 +657,10 @@
         ${card('#/statistics', '📊', 'Statistiques', `${snapshot.statistics?.trackedCount || 0} jeu(x) suivi(s)`)}
         ${card('#/cards-count', '🧮', 'Comptage 2/2', `Lot ${(snapshot.cardsCount?.block?.start) || '—'} → ${(snapshot.cardsCount?.block?.end) || '—'} • ${(snapshot.cardsCount?.sentCount) || 0} prédiction(s)`)}
         ${card('#/draw-two-three', '⚖️', 'Nul / 2-3', `${(snapshot.drawTwoThree?.sentCount) || 0} prédiction(s) • ${(snapshot.drawTwoThree?.won) || 0} gagnée(s) • ${(snapshot.drawTwoThree?.lost) || 0} perdue(s)`)}
-        ${card('#/vip', '👑', 'VIP', `${(snapshot.vip?.trackers || []).every((t) => t.selected) && (snapshot.vip?.trackers || []).length ? 'Formation active' : 'Formation inactive'} • ${(snapshot.vip?.sentCount) || 0} relais`)}
-        ${card('#/formation', '🎓', 'Formation', 'Une formation par stratégie, envoyée dans son canal')}
       </div>
 
       <div class="home-section-label">Intelligence artificielle</div>
       <div class="home-grid">
-        ${card('#/ai-created', '🤖', 'Créé par moi avec IA', `${aiCreatedCount} stratégie(s) personnelle(s)`)}
         ${card('#/ai-ask', '💬', 'Question IA', 'Demander une explication au bot')}
         ${card('#/ai-repair', '🛠', 'Réparation IA', "L'IA identifie les problèmes et les corrige")}
       </div>
@@ -795,7 +788,7 @@
       // 5) IA : Collecte + stratégies créées avec l'IA
       const created = all.filter(x => x.aiCreated);
       const aiItems = (byKey.collecte ? [byKey.collecte] : []).concat(created);
-      const aiHtml = aiItems.length ? stratSub('🤖', 'Collecte et créations IA', `${aiItems.length} stratégie(s)`, aiItems.map(stratCardSimple).join('')) + `<div class="toolbar" style="margin-top:10px"><button class="button small ghost" onclick="location.hash='#/ai-created'">➕ Créer / gérer « Créé par moi avec IA »</button></div>` : '<div class="empty">Aucune stratégie IA pour le moment.</div>';
+      const aiHtml = aiItems.length ? stratSub('🤖', 'Collecte et créations IA', `${aiItems.length} stratégie(s)`, aiItems.map(stratCardSimple).join('')) + `` : '<div class="empty">Aucune stratégie IA pour le moment.</div>';
       fams.push(stratFamily('ia', '🤖', 'Intelligence artificielle', 'Collecte des meilleures stratégies et créations de l’IA', `<span class="tag">${aiItems.length} stratégie(s)</span>`, aiHtml));
       const chips = [['simples', '🎯 Simples'], ['config', '🧱 À configurations'], ['bw', '🏆 Meilleur + faible'], ['victoire', '⚔️ Victoire V1/V2'], ['palier', '🔢 Palier parité'], ['comb', '🧩 Combinées'], ['ia', '🤖 IA']]
         .map(([id, label]) => `<button class="sg-chip" onclick="document.getElementById('sg-${id}').scrollIntoView({behavior:'smooth',block:'start'})">${label}</button>`).join('');
@@ -1122,7 +1115,7 @@ Faites-en bon usage !
         <div class="toolbar" style="margin-top:8px"><button class="button ghost" onclick="checkAiQuota()">Vérifier maintenant (toutes les clés)</button></div>
         <p class="small" style="margin-top:6px">${aiState.quota && aiState.quota.checkedAt ? 'Dernière vérification réelle : ' + formatDate(aiState.quota.checkedAt) : ''}</p>
         <div class="field"><label>Remplacer la clé sans redéployer</label><input id="aiKey" type="password" autocomplete="off" placeholder="Clé Pollinations.ai"></div><button class="button ghost" onclick="saveAiKey()">Appliquer la clé</button>
-        <div class="field" style="margin-top:16px"><label>Analyse ciblée (optionnel)</label><textarea id="aiObjective" placeholder="Ex. Compare les absences de costumes de la main du joueur."></textarea></div><button class="button orange" onclick="runAnalysis()">Analyse IA</button></div>
+        <div class="field" style="margin-top:16px"><label>Analyse ciblée (optionnel)</label><textarea id="aiObjective" placeholder="Ex. Compare les absences de costumes de la main du joueur."></textarea></div></div>
       <div class="panel"><h3>Clés Gemini / Groq (prioritaires)</h3><div class="notice small">Essayées avant Pollinations : si l’une échoue ou expire, l’autre prend le relais automatiquement. Laisse un champ vide pour ne pas utiliser ce fournisseur.</div>
         <div class="notice ${quotaBadge(aiState.geminiConfigured, aiState.quota && aiState.quota.gemini).cls}" style="margin-top:10px">${quotaBadge(aiState.geminiConfigured, aiState.quota && aiState.quota.gemini).text}</div>
         <div class="field"><label>Clé OpenRouter (par défaut)</label><input id="openrouterKey" type="password" autocomplete="off" placeholder="Clé OpenRouter (openrouter.ai)"></div><button class="button ghost" onclick="saveOpenrouterKey()">Appliquer la clé OpenRouter</button>
@@ -2601,7 +2594,7 @@ Faites-en bon usage !
         ],
         tips: [
           'Comment compte N : avec « Perdue » et N=2, dès la première prédiction perdue, les 2 suivantes passent en silence et c’est la 3ᵉ qui est relayée. Ce n’est pas « après 2 pertes consécutives ».',
-          'Pour réagir après plusieurs pertes d’affilée, utilise « Prédiction combinée » (niveau « Perdue », N d’affilée, mode « Relayer la prochaine prédiction naturelle »). « VIP » et le mode « Envoi sur déclencheur » de Meilleur + plus faible le font aussi.',
+          'Pour réagir après plusieurs pertes d’affilée, utilise « Prédiction combinée » (niveau « Perdue », N d’affilée, mode « Relayer la prochaine prédiction naturelle »). Le mode « Envoi sur déclencheur » de Meilleur + plus faible le font aussi.',
         ] },
       { g: 'auto', icon: '📉', title: 'Retour après perte', hash: '#/loss-return',
         what: 'Suit des canaux (ou une configuration Relance), vérifie le rattrapage configuré et mesure quand le costume perdu revient : D = nombre de jeux après la fin des rattrapages. Un rapport part vers un autre canal.',
@@ -2662,9 +2655,6 @@ Faites-en bon usage !
       { g: 'auto', icon: '⏱️', title: 'Chevauchement de prédictions', hash: '#/overlap',
         what: 'Quand une source publie une 2ᵉ prédiction alors que la 1ʳᵉ n’est pas encore vérifiée, le panneau déclenche sur cette 2ᵉ.',
         steps: ['Clique sur « Ajouter une source » et choisis la source.', 'Choisis le mode : même prédiction, costume miroir, ou +Z jeux.', 'Renseigne le canal et enregistre.'] },
-      { g: 'auto', icon: '🎲', title: 'Type de mise', hash: '#/bet-type',
-        what: 'Associe des canaux qui envoient des prédictions à un type de mise (1 à 4) et envoie dans le canal choisi. « Meilleur type de mise » envoie les prédictions de la configuration au meilleur taux de réussite.',
-        steps: ['Clique sur « Créer ».', 'Choisis un ou plusieurs canaux qui envoient des prédictions.', 'Choisis le type (1 à 4) et le canal où envoyer, puis enregistre.'] },
       { g: 'auto', icon: '📣', title: 'Copie et annonce', hash: '#/copy-announce',
         what: 'Copie les prédictions d’une source vers un autre canal, envoie des annonces planifiées, ou les deux.',
         steps: ['Clique sur « Ajouter ».', 'Choisis la source (stratégie, stratégie enregistrée ou canal déjà configuré) et le canal de destination.', 'Active la copie, les annonces planifiées (toutes les 30 min, 1 h, 3 h… ou à heures pile), ou les deux.'] },
@@ -2728,16 +2718,7 @@ Faites-en bon usage !
         what: 'Tu coches des stratégies / configurations de tout le site ; le bot observe leurs prédictions. Quand le costume prédit au jeu N est venu au jeu N-1 mais n’est pas sorti au jeu N, il prédit le même costume au jeu N+4 dans le canal (ID) choisi.',
         steps: ['Ouvre « Costume N-1 → +4 », coche les stratégies / configurations à observer.', 'Renseigne le canal d’envoi (ID), le décalage (+4 par défaut), les rattrapages et le format, coche « Activer » puis enregistre.'],
         tips: ['Seules les stratégies / configurations réglées sur 3 rattrapages sont suivies : une source avec un autre rattrapage est ignorée.', 'Exemple : une configuration cochée prédit 12♦️ ; ♦️ est venu au jeu 11 et n’est pas sorti au jeu 12 → envoi de 16♦️.', 'Un canal peut servir plusieurs configurations : cocher l’une d’elles suit toutes les prédictions publiées dans ses canaux.'] },
-      { g: 'auto', icon: '👑', title: 'VIP', hash: '#/vip',
-        what: 'Surveille ensemble toutes les stratégies de costumes et l’IA. Quand l’une enchaîne des pertes consécutives ou des prédictions consécutives du même costume, ses prochaines prédictions sont relayées dans le canal VIP.',
-        steps: ['Ouvre « VIP » et coche « Formation ».', 'Règle le nombre de pertes consécutives, le nombre de prédictions relayées ensuite, les mêmes valeurs pour les répétitions de costume, et le canal VIP, puis enregistre.'] },
-      { g: 'auto', icon: '🎓', title: 'Formation', hash: '#/formation',
-        what: 'Chaque stratégie (y compris « Prédit » et celles créées par l’IA) a sa formation et sa configuration d’envoi : titre, contenu et canal indépendants.',
-        steps: ['Ouvre « Formation » et choisis la stratégie.', 'Renseigne le titre, le contenu et le canal, puis enregistre.'] },
       // ----- IA -----
-      { g: 'ai', icon: '🤖', title: 'Créé par moi avec IA', hash: '#/ai-created',
-        what: 'Regroupe les stratégies que tu as créées avec l’IA. Elles deviennent configurables ici dès que le redémarrage automatique est terminé.',
-        steps: ['Ouvre « Créé par moi avec IA ».', 'Si une stratégie est en attente, actualise la page dans quelques secondes.'] },
       { g: 'ai', icon: '💬', title: 'Question IA', hash: '#/ai-ask',
         what: 'Pose une question sur le projet, par exemple « Pourquoi la stratégie ombre a prédit le jeu 12 ? ». L’IA répond à partir des vraies prédictions envoyées.',
         steps: ['Ouvre « Question IA », écris ta question et envoie.'] },
@@ -5241,101 +5222,6 @@ Faites-en bon usage !
       try { await api(`/api/canal-telegram/strategies/${encodeURIComponent(id)}`, 'DELETE'); await refresh(); canalTelegramPage(); toast('Supprimée.'); } catch (e) { toast(e.message, 'error'); }
     }
 
-    // « VIP » (voir vip.js) : liste à cocher de toutes les stratégies + IA ;
-    // après une série de pertes ou une série de même costume sur une
-    // stratégie cochée, relais de ses prochaines prédictions dans le canal
-    // VIP configuré, puis arrêt jusqu'à la prochaine série.
-    function vipPage() {
-      setNav('vip');
-      const p = snapshot.vip || {};
-      const trackers = p.trackers || [];
-      const allSelected = trackers.length > 0 && trackers.every((t) => t.selected);
-      const activeCount = trackers.filter((t) => t.remaining).length;
-      const pend = (p.pending || []).slice().reverse();
-      const hist = p.history || [];
-      const statusBadge = (s) => s === 'gagné' ? '✅ gagné' : s === 'perdu' ? '❌ perdu' : s === 'en attente' ? '⏳ envoyé' : '🚫 annulé';
-      const reasonLabel = (r) => r === 'perte' ? 'série de pertes' : r === 'costume' ? 'série de même costume' : (r || '—');
-      $('#app').innerHTML = `<div class="section-head" style="padding-top:20px"><div><span class="eyebrow">Relais prioritaire</span><h2 style="margin-top:7px">VIP</h2><p class="small">Coche « Formation » : toutes les stratégies de costumes et l'IA sont surveillées ensemble (aucun détail par stratégie n'est affiché). Dès qu'une stratégie incluse enchaîne <b>${p.lossNeed ?? 3}</b> pertes consécutives, ou <b>${p.suitNeed ?? 3}</b> prédictions consécutives du même costume, ses <b>${p.lossRelay ?? 2}</b> (ou <b>${p.suitRelay ?? 2}</b>) prochaines prédictions sont relayées dans le canal VIP, puis le suivi s'arrête jusqu'à la prochaine série.</p></div><div class="toolbar"><button class="button ghost" onclick="vipScan()">Analyser maintenant</button><button class="button ghost" onclick="vipPage()">Actualiser</button></div></div>
-        <div class="grid two">
-          <div class="card">
-            <h3>Canal VIP et réglages</h3>
-            <div class="field"><label>ID ou @nom du canal VIP</label><input id="vipChannel" value="${esc((p.channels || []).join(', '))}" placeholder="-1001234567890"></div>
-            <div class="toolbar"><button class="button small primary" onclick="saveVipChannel()">Vérifier et enregistrer</button><button class="button small ghost" onclick="vipTest()">Envoyer un test</button><button class="button small danger" onclick="removeVipChannel()">Retirer</button></div>
-            <div class="field" style="margin-top:16px"><label>Canal du site (vitrine)</label><select id="vipSiteChannel">${cardsCountSiteOptions(p.siteChannelId)}</select></div>
-            <div class="field"><label>Format de prédiction (1 → ${esc(String(snapshot.formatCount || 88))})</label><input id="vipFormat" type="number" min="1" max="${esc(String(snapshot.formatCount || 88))}" value="${esc(String(p.format ?? 1))}"></div>
-            <div class="field"><label>Rattrapage maximum</label><input id="vipMaxR" type="number" min="0" max="9" value="${p.maxR ?? 1}"></div>
-            <label class="check"><input id="vipEnabled" type="checkbox" ${p.enabled ? 'checked' : ''}> Activer le panneau VIP</label>
-            <h3 style="margin-top:18px">Déclencheur « série de pertes »</h3>
-            <div class="field"><label>Pertes consécutives avant relais</label><input id="vipLossNeed" type="number" min="1" max="20" value="${p.lossNeed ?? 3}"></div>
-            <div class="field"><label>Nombre de prédictions relayées</label><input id="vipLossRelay" type="number" min="1" max="10" value="${p.lossRelay ?? 2}"></div>
-            <h3 style="margin-top:18px">Déclencheur « série de même costume »</h3>
-            <div class="field"><label>Prédictions consécutives du même costume avant relais</label><input id="vipSuitNeed" type="number" min="1" max="20" value="${p.suitNeed ?? 3}"></div>
-            <div class="field"><label>Nombre de prédictions relayées</label><input id="vipSuitRelay" type="number" min="1" max="10" value="${p.suitRelay ?? 2}"></div>
-            <h3 style="margin-top:18px">Formation</h3>
-            <p class="small">Une seule option qui regroupe <b>toutes les formations des stratégies de costumes</b> + la <b>formation des prédictions IA (Prédit)</b>. Coche « Formation » pour surveiller l'ensemble — les détails par stratégie ne sont plus affichés.</p>
-            <label class="check" style="display:block;margin-top:6px"><input id="vipSel_formation" type="checkbox" ${allSelected ? 'checked' : ''}> 📘 Formation (toutes les stratégies de costumes + IA) ${activeCount ? `<span class="small muted">— ${activeCount} rafale(s) en cours</span>` : ''}</label>
-            <div class="toolbar" style="margin-top:12px"><button class="button small primary" onclick="saveVipConfig()">Enregistrer</button></div>
-            ${p.lastError ? `<p class="small" style="color:#f87171">${esc(p.lastError)}</p>` : ''}
-          </div>
-          <div class="card">
-            <h3>Suivi en direct</h3>
-            <table class="table"><thead><tr><th>Stratégie</th><th>Pertes</th><th>Costume</th><th>Rafale</th></tr></thead><tbody>
-              ${trackers.filter((t) => t.selected).map((t) => `<tr><td>${esc(t.name)}</td><td>${t.lossStreak}/${p.lossNeed ?? 3}</td><td>${t.suitStreak}/${p.suitNeed ?? 3}</td><td>${t.remaining ? `${t.remaining} restante(s) (${reasonLabel(t.armedKind)})` : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="small">Aucune stratégie cochée.</td></tr>'}
-            </tbody></table>
-            <p class="small" style="margin-top:10px">Prédictions relayées : <b>${p.sentCount || 0}</b></p>
-          </div>
-        </div>
-        <div class="card" style="margin-top:16px">
-          <h3>Prédictions relayées</h3>
-          ${pend.length ? `<table class="table"><thead><tr><th>Jeu</th><th>Stratégie</th><th>Déclencheur</th><th>État</th><th>Rattrapage</th></tr></thead><tbody>
-            ${pend.map((e) => `<tr><td>№${e.target}</td><td>${esc(e.name)}</td><td>${reasonLabel(e.reason)}</td><td>${statusBadge(e.status)}</td><td>${e.step}/${e.maxR}</td></tr>`).join('')}
-          </tbody></table>` : '<p class="small">Aucun relais pour le moment.</p>'}
-        </div>
-        <div class="card" style="margin-top:16px">
-          <h3>Historique des relais</h3>
-          ${hist.length ? `<table class="table"><thead><tr><th>Jeu</th><th>Stratégie</th><th>Déclencheur</th><th>Envoyé le</th></tr></thead><tbody>
-            ${hist.map((x) => `<tr><td>№${x.target}</td><td>${esc(x.name)}</td><td>${reasonLabel(x.reason)}</td><td>${x.sentAt ? new Date(x.sentAt).toLocaleString('fr-FR') : '—'}</td></tr>`).join('')}
-          </tbody></table>` : '<p class="small">Aucun relais envoyé pour le moment.</p>'}
-        </div>`;
-    }
-
-    async function saveVipConfig() {
-      const rawSite = val('vipSiteChannel');
-      const p = snapshot.vip || {};
-      const trackers = p.trackers || [];
-      const selected = {};
-      const formationChecked = !!$('#vipSel_formation')?.checked;
-      trackers.forEach((t) => { selected[t.key] = formationChecked; });
-      try {
-        await api('/api/vip/config', 'POST', {
-          enabled: $('#vipEnabled')?.checked,
-          maxR: val('vipMaxR'),
-          format: val('vipFormat'),
-          siteChannelId: rawSite === '' ? null : rawSite,
-          lossNeed: val('vipLossNeed'), lossRelay: val('vipLossRelay'),
-          suitNeed: val('vipSuitNeed'), suitRelay: val('vipSuitRelay'),
-          selected,
-        });
-        await refresh(); vipPage(); toast('Panneau VIP enregistré.');
-      } catch (e) { toast(e.message, 'error'); }
-    }
-
-    async function saveVipChannel() {
-      const list = ids(val('vipChannel'));
-      if (!list.length) return toast('Indique un identifiant de canal.', 'error');
-      try { const r = await api('/api/vip/channel', 'POST', { channelId: list[0] }); await refresh(); vipPage(); toast(`Canal ${r.channel?.title || list[0]} relié au panneau VIP.`); }
-      catch (e) { toast(e.message, 'error'); }
-    }
-    async function removeVipChannel() { try { await api('/api/vip/channel', 'DELETE'); await refresh(); vipPage(); } catch (e) { toast(e.message, 'error'); } }
-    async function vipTest() {
-      try { const r = await api('/api/vip/test', 'POST', {}); toast(r.ok ? 'Message de test envoyé.' : (r.errors || []).join(' / ')); }
-      catch (e) { toast(e.message, 'error'); }
-    }
-    async function vipScan() {
-      try { await api('/api/vip/scan', 'POST', {}); await refresh(); vipPage(); toast('Analyse effectuée.'); }
-      catch (e) { toast(e.message, 'error'); }
-    }
-
     async function saveSuitStreak() {
       const rawSite = val('suitStreakSiteChannel');
       try { await api('/api/suit-streak/config', 'POST', { enabled: $('#suitStreakEnabled')?.checked, maxR: val('suitStreakMaxR'), format: val('suitStreakFormat'), channels: ids(val('suitStreakChannel')), siteChannelId: rawSite === '' ? null : rawSite }); await refresh(); suitStreakPage(); toast('Panneau « Répétition de costume » enregistré.'); }
@@ -5897,7 +5783,7 @@ Faites-en bon usage !
         <div id="repairMsg"></div></div>
       <div class="panel"><h3>Créer une stratégie</h3><p class="small muted">Décris la stratégie que tu veux (ex. « une stratégie qui prédit ♠️ quand 3 costumes identiques se suivent »). L'IA écrit le code, le teste à blanc, puis l'ajoute dans la page Stratégies — TOUJOURS désactivée par défaut, à activer toi-même une fois vérifiée.</p>
         <div class="field" style="margin-top:10px"><label>Description de la nouvelle stratégie</label><textarea id="repairStratDesc" rows="3" placeholder="Ex. Je veux une stratégie qui prédit le costume ♦️ quand le joueur a 2 cartes trois fois de suite."></textarea></div>
-        <div class="toolbar"><button class="button primary" onclick="repairCreateStrategy()">Créer la stratégie</button><button class="button ghost" onclick="location.hash='#/ai-created'">Créé par moi avec IA →</button></div>
+        <div class="toolbar"><button class="button primary" onclick="repairCreateStrategy()">Créer la stratégie</button></div>
         <div id="repairStratMsg"></div>
         ${(s.createdStrategies || []).length ? `<div style="margin-top:14px">${s.createdStrategies.map(c => `<div class="repair-item"><div class="split"><b>${esc(c.name)}</b><span class="tag good">clé ${esc(c.key)}</span></div><div class="small muted">${formatDate(c.at)}</div><div class="repair-note">${esc(c.about)}</div></div>`).join('')}</div>` : ''}
         </div>
@@ -6970,7 +6856,6 @@ Faites-en bon usage !
         else if (h === '#/miracle-serie') miracleSeriePage();
         else if (h === '#/miracle-bot') miracleBotPage();
         else if (h === '#/canal-telegram') canalTelegramPage();
-        else if (h === '#/vip') vipPage();
         else if (h === '#/formation') await formationPage();
         else if (h === '#/announcements') await announcementsPage();
         else if (h === '#/diagnostics') await diagnosticsPage();
