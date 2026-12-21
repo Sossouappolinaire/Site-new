@@ -419,6 +419,8 @@ function installChannelGuard(inst) {
       try { if (m && !m.skipped && typeof rest[0] === 'string') miracle.onOwnPost(chatId, rest[0]); } catch (_) { /* suivi seulement */ }
       // « Miracle série » : même lecture des prédictions suivies (voir miracle-serie.js)
       try { if (m && !m.skipped && typeof rest[0] === 'string') miracleSerie.onOwnPost(chatId, rest[0]); } catch (_) { /* suivi seulement */ }
+      // « Miracle bot » : le bot du site ne reçoit pas ses propres publications
+      try { if (m && !m.skipped && m.chat && typeof rest[0] === 'string') miracleBot.onOwnPost(m.chat.id, rest[0], m.message_id).catch(() => {}); } catch (_) { /* suivi seulement */ }
       // « Canal Telegram » : un canal où ce bot publie peut aussi être une stratégie (voir canal-telegram.js)
       try { if (m && !m.skipped && typeof rest[0] === 'string') canalTelegram.onOwnPost(chatId, rest[0]); } catch (_) { /* suivi seulement */ }
       return m;
@@ -437,6 +439,8 @@ function installChannelGuard(inst) {
   slowMode.start((chatId, args) => doSend(chatId, args, true)); // envoi réel des messages retenus par le ralentisseur
   inst.editMessageText = function guardedEdit(text, opts) {
     { const u = channelUniform.rewrite(opts && opts.chat_id, text, opts); if (u) { text = u.text; opts = u.opts; } } // résultat (✅ / ❌) dans le même format que l'envoi
+    // « Miracle bot » : résultat ajouté par le bot du site sur sa propre publication
+    try { if (opts && opts.chat_id !== undefined && Number.isInteger(opts.message_id)) miracleBot.onOwnPost(opts.chat_id, text, opts.message_id, true).catch(() => {}); } catch (_) { /* suivi seulement */ }
     { const r = slowMode.resolveEdit(text, opts); if (r.action === 'done') return Promise.resolve(true); opts = r.opts; } // message encore retenu / identifiant virtuel du ralentisseur
     if (opts && (opts.message_id === null || opts.message_id === undefined) && opts.inline_message_id === undefined) return Promise.resolve(true);
     const key = statusAnimator.keyFromOpts(opts);
@@ -526,6 +530,7 @@ function wire(b) {
   // ---------------------------------------------------------------------
   b.on('channel_post', (m) => {
     rememberChannel(m.chat);
+    try { miracleBot.onChannelPost(m).catch(() => {}); } catch (_) { /* suivi seulement */ }
     if (!m.text) return;
     // « Détection auto » : un message au format à deux costumes (♦️ 100%─────┐ / N°1438 / ♣️ 92% ─────┘) enregistre ce canal
     // dans la liste des canaux détectés et alimente les configurations qui le suivent (voir best-weak-top.js)
@@ -558,6 +563,7 @@ function wire(b) {
 
   // Message de canal modifié (résultats ✅0️⃣ / ❌ ajoutés) : le canal reste « détecté », sans relancer la surveillance
   b.on('edited_channel_post', (m) => {
+    try { miracleBot.onChannelPost(m).catch(() => {}); } catch (_) { /* suivi seulement */ }
     try { if (m && m.text) { rememberChannel(m.chat); bestWeakTop.onChannelPost(m.chat, m.text, { edited: true }); } } catch (_) { /* détection seulement */ }
     // « Canal Telegram » : une prédiction déjà lue n'est jamais recomptée (clé canal + jeu + costume) ; une publication éditée rattrape seulement une lecture manquée
     try { if (m && m.text) canalTelegram.onChannelPost(m.chat, m.text); } catch (_) { /* suivi seulement */ }
@@ -709,6 +715,13 @@ function wire(b) {
   b.on('callback_query', async (q) => {
     try {
       const data = String((q && q.data) || '');
+      if (data.startsWith('mb:')) {
+        if (!q.from || q.from.id !== Number(state.adminId)) { b.answerCallbackQuery(q.id, { text: 'Réservé à l\'administrateur' }).catch(() => {}); return; }
+        const r = await miracleBot.handleCallback(data);
+        await b.answerCallbackQuery(q.id, { text: r.answer }).catch(() => {});
+        if (r.done && q.message) await b.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: q.message.chat.id, message_id: q.message.message_id }).catch(() => {});
+        return;
+      }
       const isVvb = data.startsWith('vvb:');
       if (!data.startsWith('dtn:') && !isVvb) return;
       if (!q.from || q.from.id !== Number(state.adminId)) { b.answerCallbackQuery(q.id, { text: 'Réservé à l\'administrateur' }).catch(() => {}); return; }
@@ -2562,7 +2575,10 @@ async function startLoop() {
   miracle.setAdminId(() => state.adminId);
   miracleSerie.restore();
   miracleSerie.setSender(senderFor);
-  miracleBot.restore(); // « Miracle bot » : lit ses canaux lui-même avec son propre token (voir miracle-bot.js)
+  miracleBot.setTokenProvider(() => state.botToken); // « Miracle bot » : token et administrateur du site
+  miracleBot.setAdminId(() => state.adminId);
+  miracleBot.setReaderCheck(() => !!bot);
+  miracleBot.restore();
   canalTelegram.restore();
   channelUniform.restore();
   endDigitPredict.restore();

@@ -846,6 +846,12 @@ async function setSettingRaw(key, value) {
   );
 }
 
+// lecture qui distingue « aucune ligne » d'un échec de lecture
+async function readSetting(key) {
+  const r = await q(`SELECT value FROM settings WHERE key=$1`, [key]);
+  return r ? { ok: true, value: r.rows[0] ? r.rows[0].value : null } : { ok: false, value: null };
+}
+
 async function getSetting(key) {
   const r = await q(`SELECT value FROM settings WHERE key=$1`, [key]);
   return r && r.rows[0] ? r.rows[0].value : null;
@@ -1272,7 +1278,7 @@ async function swapPrimary(opts = {}) {
 
 module.exports = {
   connect, status, eachBase, saveGame, noteFeed, flushPendingGames, gamesByDate, dailySummary, exec, rows,
-  savePrediction, closePrediction, predictionsByNumber, setSetting, getSetting, normalizeDate,
+  savePrediction, closePrediction, predictionsByNumber, setSetting, getSetting, readSetting, normalizeDate,
   saveStrategy, loadStrategies, deleteStrategy, strategyStats, strategyPredictions, clearPredictions,
   restorePredictions,
   saveGate, loadGates,

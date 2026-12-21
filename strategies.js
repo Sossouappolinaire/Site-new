@@ -1747,8 +1747,8 @@ const trefleTrio = {
 // défaut) :
 //   ❤️ dominant → ♠️     ♠️ dominant → ❤️     ♣️ dominant → ♦️     ♦️ dominant → ♣️
 // Égalité en tête (deux costumes ou plus au même nombre de cartes) → aucune
-// prédiction. On attend la VÉRIFICATION (rattrapages compris) de la prédiction
-// précédente de cette stratégie avant d'en lancer une nouvelle. Un jeu manquant
+// prédiction. Seuls les numéros de jeu PAIRS sont prédits, et une nouvelle
+// prédiction part sans attendre la vérification des précédentes. Un jeu manquant
 // ou incomplet dans la fenêtre de 5 jeux : on ne devine pas, on n'envoie rien.
 const DOMINANT5_WINDOW = 5;
 const DOMINANT5_MAP = { '❤️': '♠️', '♠️': '❤️', '♣️': '♦️', '♦️': '♣️' };
@@ -1778,8 +1778,8 @@ const dominantJoueur5 = {
     "Lit la main du JOUEUR uniquement sur les 5 derniers jeux terminés et compte chaque costume " +
     "UNE seule fois par jeu (un costume qui sort deux fois dans la main du joueur compte 1, il recompte au jeu suivant). Si un costume est seul en tête, il est dominant et on prédit le costume lié " +
     "sur le jeu + décalage (+2 par défaut) : ❤️ → ♠️, ♠️ → ❤️, ♣️ → ♦️, ♦️ → ♣️. Égalité en tête : " +
-    "pas de prédiction. Le bot attend la fin du jeu avant de compter et la vérification de la " +
-    "prédiction précédente (rattrapages compris) avant d'en lancer une nouvelle. Format, canal, " +
+    "pas de prédiction. Seuls les numéros de jeu PAIRS sont prédits. Le bot attend la fin du jeu " +
+    "avant de compter, puis envoie sans attendre la vérification des prédictions précédentes. Format, canal, " +
     "rattrapages et décalage sont réglables.",
   defaults: { enabled: false, format: config.DEFAULT_FORMAT, maxR: 2, b: 0, decalage: 2, template: null, channels: [] },
   usesB: false,
@@ -1787,9 +1787,7 @@ const dominantJoueur5 = {
   detect(game, cfg, ctx) {
     if (!game || !game.finished) return null;
     const offset = Math.max(1, Math.min(99, parseInt(cfg && cfg.decalage, 10) || 2));
-    // une seule prédiction à la fois : on attend la vérification de la précédente
-    const predictions = (ctx && ctx.predictions) || [];
-    if (predictions.some((p) => p.strategy === 'dominantJoueur5' && p.status === 'en attente')) return null;
+    if ((game.number + offset) % 2 !== 0) return null;   // numéros PAIRS uniquement
     const games = (ctx && ctx.games) || new Map();
     const r = dominant5Of(games, game.number);
     if (!r.ok || !r.dominant) return null;

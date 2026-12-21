@@ -1,19 +1,16 @@
 // miracle-bot-config.cjs — réglages préremplis du bouton « Miracle bot » (même principe que config.cjs de Fusion2).
-// Appliqués au démarrage SEULEMENT si rien n'est encore enregistré dans la page « Miracle bot » ; les réglages faits ensuite dans la page ont priorité.
-// ⚠️ Ce fichier contient le token du bot : dépôt GitHub PRIVÉ uniquement, ne le publiez jamais.
-// Utilisez un bot DÉDIÉ à Miracle bot : un même token ne peut être lu que par une seule application à la fois (sinon erreur « Token déjà utilisé »).
+// Token : celui du site. Appliqués au démarrage SEULEMENT si rien n'est encore enregistré dans la page « Miracle bot » ; les réglages faits ensuite dans la page ont priorité.
 module.exports = {
-  TOKEN: "8131011456:AAGPWIFCfQoGuSlL-GcAw2s96rLbOn5I_c0",
   SOURCES: ["-1003329818758"],            // canaux à surveiller (plusieurs possibles, 20 au maximum)
   DESTINATIONS: ["-1005820015961"],       // canaux d'envoi des prédictions (plusieurs possibles) : chaque prédiction est envoyée dans tous
   AUTO_START: true,   // active la surveillance toute seule au premier démarrage (une pause manuelle est respectée)
   // Annonce « soyez prêt » envoyée dans le canal d'envoi dès qu'une perte ou un R+3/R+4 arme la prochaine prédiction ; supprimée quand la prédiction est envoyée.
   // Variables : {duree} = écart maximal observé, {mises} = nombre de mises, {conseil} = une phrase de CONSEILS (différente à chaque annonce).
   MESSAGES: {
-    "STAKES": 5,
+    "STAKES": 6,
     "MIN_GAPS": 3,
-    "ANNONCE": "⚠️ SOYEZ PRÊT !\nUne nouvelle prédiction arrive dans moins de {duree}.\n{conseil}",
-    "ANNONCE_SANS_DUREE": "⚠️ SOYEZ PRÊT !\nUne nouvelle prédiction arrive très bientôt.\n{conseil}",
+    "ANNONCE": "✨━━━━━━━━━━━━━━━✨\n🔔 SOYEZ PRÊTS ! 🔔\n✨━━━━━━━━━━━━━━━✨\n\n🎯 Une nouvelle prédiction arrive\n⏳ dans moins de {duree}\n\n{conseil}\n\n⚜️ Restez concentrés et disciplinés ⚜️",
+    "ANNONCE_SANS_DUREE": "✨━━━━━━━━━━━━━━━✨\n🔔 SOYEZ PRÊTS ! 🔔\n✨━━━━━━━━━━━━━━━✨\n\n🎯 Une nouvelle prédiction arrive\n⏳ très bientôt\n\n{conseil}\n\n⚜️ Restez concentrés et disciplinés ⚜️",
     "CONSEILS": [
       "💰 Gérez votre mise en tenant compte de votre banque : {mises} mises max.",
       "💰 Adaptez votre mise à votre banque, {mises} mises max.",
