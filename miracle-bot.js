@@ -111,7 +111,7 @@ function normalizeFav(f) {
   const from = n(x.cautionFrom, 0, 22, 0);
   return { caution: x.caution !== false, cautionFrom: from, cautionTo: n(x.cautionTo, from + 2, 24, 24), enabled: x.enabled !== false, minLosses: n(x.minLosses, 1, 50, 3), rattrapage: n(x.rattrapage, 0, 4, 4), favLosses: n(x.favLosses, 1, 20, 2), favLossesLow: n(x.favLossesLow, 1, 20, 4), rattrapageBy: normalizeBy(x.rattrapageBy), watchChannels: normalizeWatch(x.watchChannels), start, end: n(x.end, start + 1, 24, Math.max(22, start + 1)), target: FAV_TARGETS.includes(x.target) ? x.target : 'both' };
 }
-const emptyWatch = () => ({ last: 0, since: {}, preds: {}, results: {}, done: {}, warned: {}, variant: 0 });
+const emptyWatch = () => ({ last: 0, since: {}, preds: {}, results: {}, done: {}, warned: {}, variant: 0, lastAlert: {} });
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const midnightOf = (ms) => Date.parse(dayOf(ms) + 'T00:00:00Z');
 function noteDaily(source, post, parsed) {
@@ -201,11 +201,44 @@ async function cautionTick(now = Date.now()) {
     persist(); await waitDb();   // réservé AVANT l'envoi
     for (let i = 0; i < chats.length; i++) {
       const text = String(list[(first + i) % list.length]).split('{debut}').join(debut).split('{fin}').join(fin).split('{canal}').join(nameIn(chats[i], id));
-      try { await call('sendMessage', { chat_id: chats[i], text }); }
+      try { await sendAlert(chats[i], text); }
       catch (e) { mark.failed.push(chats[i] + ' : ' + e.message); }
     }
     persist();
   }
+}
+// détail du comptage d'une tranche de 2 h pour un canal : échantillons lus, pertes, seuil, verdict
+function analyse(id, start, f = normalizeFav(m.fav)) {
+  const samples = Object.entries(m.watch.results[id] || {}).filter(([, r]) => r.at >= start && r.at < start + BLOCK_MS)
+    .map(([k, r]) => ({ target: Number(k.split(':')[1]), at: r.at, x: r.x, lost: cautionLost(r) })).sort((a, b) => a.at - b.at);
+  const losses = samples.filter((s) => s.lost).length; const rc = channelR(f, id); const need = rc >= 3 ? f.favLosses : f.favLossesLow;
+  const kind = !samples.length ? null : losses >= need ? 'favorable' : (rc < 3 || losses === 0 ? 'prudence' : null);
+  return { id, start, samples, losses, need, rattrapage: rc, kind, complete: !!m.watch.since[id] && m.watch.since[id] <= start };
+}
+// envoie une alerte puis, seulement si l'envoi a réussi, efface l'alerte précédente du même canal
+async function sendAlert(chat_id, text) {
+  const r = await call('sendMessage', { chat_id, text });
+  const last = m.watch.lastAlert || (m.watch.lastAlert = {}); const old = last[chat_id];
+  if (old) (m.deletions = m.deletions || []).push({ chat_id, message_id: old, attempts: 0, next: 0, quiet: true });
+  if (r && r.message_id) last[chat_id] = r.message_id;
+  persist();
+}
+async function cautionTest() {
+  return locked(async () => {
+    const ids = analysisIds(); if (!ids.length) throw new Error('Aucun canal à analyser : renseigne les canaux puis enregistre.');
+    const h = new Date().getUTCHours(); const failed = [];
+    for (const id of ids) {
+      const list = Array.isArray(MESSAGES.PRUDENCE) && MESSAGES.PRUDENCE.length ? MESSAGES.PRUDENCE : CAUTION_TEXTS;
+      const text = '🧪 TEST\n\n' + String(list[0]).split('{debut}').join((h + 1) % 24).split('{fin}').join((h + 3) % 24).split('{canal}').join('ce canal');
+      try { await sendAlert(id, text); } catch (e) { failed.push(`${id} (${e.message})`); }
+    }
+    if (failed.length) throw new Error('Test non envoyé dans : ' + failed.join(' ; '));
+  });
+}
+// au démarrage : journal de lecture du site vidé, messages « 👁 » du chat privé supprimés (Telegram : moins de 48 h)
+function clearJournal() {
+  for (const d of [...(m.readMsgs || []), ...(m.logMsgs || [])]) (m.deletions = m.deletions || []).push({ chat_id: d.chat_id, message_id: d.message_id, attempts: 0, next: 0, quiet: true });
+  m.reads = []; m.readMsgs = []; m.logMsgs = [];
 }
 const lastWarning = (id) => Object.entries(m.watch.warned).filter(([k]) => k.startsWith(id + ':')).map(([, v]) => v).sort((a, b) => b.at - a.at)[0] || null;
 function favorableStatus(now = Date.now()) {
@@ -400,7 +433,8 @@ async function flushDeletions() {
     try { await call('deleteMessage', { chat_id: d.chat_id, message_id: d.message_id }); }
     catch (_) {
       d.attempts++; d.next = Date.now() + 10000;
-      if (d.attempts < 50) { keep.push(d); m.error = 'Suppression de l’annonce en attente : donnez au bot le droit « Supprimer les messages » dans le canal d’envoi.'; }
+      if (d.quiet) { if (d.attempts < 3) keep.push(d); }   // message du chat privé : quelques essais, sans alerte
+      else if (d.attempts < 50) { keep.push(d); m.error = 'Suppression de l’annonce en attente : donnez au bot le droit « Supprimer les messages » dans le canal d’envoi.'; }
       else m.error = 'Annonce non supprimée après plusieurs essais : supprimez-la manuellement.';
     }
   }
@@ -426,9 +460,9 @@ function normalizeNotify(n) {
   const x = n && typeof n === 'object' ? n : {};
   return { proposals: x.proposals !== false, triggers: x.triggers !== false, reads: x.reads === true };
 }
-async function sendPrivate(text, extra = {}) {
+async function sendPrivate(text, extra = {}, onSent = null) {
   const chatId = adminChat(); if (!chatId || !siteToken()) return false;
-  try { await call('sendMessage', { chat_id: chatId, text, ...extra }); m.notifyError = ''; return true; }
+  try { const r = await call('sendMessage', { chat_id: chatId, text, ...extra }); m.notifyError = ''; if (onSent) onSent(chatId, r); return true; }
   catch (e) { m.notifyError = 'Signalement à l’administrateur : ' + e.message + ' (ouvre la conversation avec le bot du site et envoie /start).'; return false; }
 }
 function notifyTrigger(source, label, reached) {
@@ -536,12 +570,20 @@ const analyzeNow = () => locked(() => {   // bouton « Analyser maintenant » : 
 });
 
 // ── journal « Lu » : chaque message vérifié d'un canal surveillé ────────────────────────────────────────────────────────
+// après chaque vérification de résultat : on efface du journal et du chat privé les anciens « Lu — pas de perte ni de R configuré trouvé »
+function clearOldReads() {
+  m.reads = (m.reads || []).filter((r) => r.found || !(r.result && r.result !== '⏳' && String(r.note || '').startsWith(NOTHING)));
+  for (const d of m.readMsgs || []) (m.deletions = m.deletions || []).push({ chat_id: d.chat_id, message_id: d.message_id, attempts: 0, next: 0, quiet: true });
+  m.readMsgs = [];
+}
 function logRead(source, post, parsed, note, found = false) {
+  if (parsed && parsed.status !== 'pending') clearOldReads();
   const result = !parsed ? '' : parsed.status === 'lost' ? '❌' : parsed.status === 'won' ? '✅' + (parsed.rank != null ? parsed.rank : '') : '⏳';
   const entry = { source, messageId: post.message_id, target: parsed ? parsed.target : null, result, note, found, at: Date.now() };
   m.reads = [entry, ...(m.reads || []).filter((r) => r.source !== source || r.messageId !== post.message_id)].slice(0, READS_MAX);
   if (normalizeNotify(m.notify).reads && (!parsed || parsed.status !== 'pending')) {
-    sendPrivate(`👁 ${channelLabel(source)}\n${parsed ? '#' + parsed.target + ' ' + result : 'Message'} — ${note}`).catch(() => {});
+    const nothing = !found && String(note || '').startsWith(NOTHING);
+    sendPrivate(`👁 ${channelLabel(source)}\n${parsed ? '#' + parsed.target + ' ' + result : 'Message'} — ${note}`, {}, (chat_id, r) => { (nothing ? (m.readMsgs = m.readMsgs || []) : (m.logMsgs = m.logMsgs || [])).push({ chat_id, message_id: r.message_id }); persist(); }).catch(() => {});
   }
 }
 const NOTHING = 'Lu — pas de perte ni de R configuré trouvé';
@@ -586,6 +628,14 @@ async function processPost(post) {
     if (forwarded.text !== next.text) { forwarded.text = next.text; forwarded.parseMode = next.parse_mode; for (const t of forwarded.targets || []) if (t.messageId) t.editNeeded = true; persist(); }
   }
   if (forwarded) await retryEdits(forwarded);
+  // prédiction vérifiée automatiquement (résultat connu et reporté sur le message) : on efface la mention « Envoi à vérifier » de l'historique
+  if (forwarded && parsed.status !== 'pending' && !(forwarded.targets || []).some((t) => t.editNeeded)) {
+    for (const t of forwarded.targets || []) if (t.messageId && t.status !== 'sent') { t.status = 'sent'; delete t.error; }
+    if ((forwarded.targets || []).length && forwarded.targets.every((t) => t.status === 'sent')) {
+      if (forwarded.status !== 'sent') { forwarded.status = 'sent'; if (m.error && m.error.startsWith('Envoi non confirmé')) m.error = ''; }
+      persist();
+    }
+  }
   const fresh = post.message_id > channel.lastMessageId;
   if (fresh) channel.lastMessageId = post.message_id;
   trackGap(channel, post, parsed, fresh);
@@ -826,7 +876,7 @@ async function activate() {
   for (const id of Object.keys(m.channels || {})) { const c = m.channels[id]; if (c && c.phase !== 'waiting') { c.phase = 'waiting'; c.awaitingMessageId = null; } }
   m.since = Math.floor(Date.now() / 1000); m.enabled = true; m.error = ''; persist();
 }
-const start = () => locked(async () => { if (m.enabled) { await verifyMonitor(); return; } await activate(); });
+const start = () => locked(async () => { if (m.enabled) { await verifyMonitor(); return; } clearJournal(); await activate(); });
 const stop = () => locked(() => { m.watch.since = {}; m.watch.last = 0; m.enabled = false; persist(); });
 const ruleLabel = (id) => { const r = ruleOf(id); return RULE_KEYS.map((k) => `${RULE_NAMES[k]} ${r[k]}${r[k] ? '' : ' (non utilisé)'}`).join(' · '); };
 const channelLabel = (id) => (m.channelTitles[id] ? `${m.channelTitles[id]} (${id})` : id);
@@ -866,6 +916,9 @@ function status() {
     }),
     database: (() => { let st = {}; try { st = db.status(); } catch (_) { /* aucun */ } return { ready: !!db.ready, saveOk: dbSave.ok, saveAt: dbSave.at, saveError: dbSave.error, active: st.active || '', bases: (st.bases || []).map((b) => ({ nom: b.nom, etat: b.etat, url: b.url, erreur: b.erreur })) }; })(),
     fav: normalizeFav(m.fav), favorable: favorableStatus(),
+    analysis: {
+      live: analysisIds().map((id) => ({ ...analyse(id, Math.floor(Date.now() / BLOCK_MS) * BLOCK_MS), title: m.channelTitles[id] || '' })),
+    },
     ai: aiOf(), notify: normalizeNotify(m.notify), notifyError: m.notifyError || '',
     proposals: (m.proposals || []).slice(0, 40).map((x) => ({ id: x.id, source: x.source, title: m.channelTitles[x.source] || '', at: x.at, decidedAt: x.decidedAt || null, reason: x.reason, status: x.status, current: x.current, proposed: x.proposed, currentLabel: ruleText(x.current), proposedLabel: ruleText(x.proposed), currentStats: x.currentStats, proposedStats: x.proposedStats })),
     proposalsPending: (m.proposals || []).filter((x) => x.status === 'pending').length,
@@ -913,7 +966,7 @@ async function loadSaved() {
     if (r.value) { try { applySaved(JSON.parse(r.value)); } catch (_) { /* défauts */ } }
     applySeed();
   }
-  loaded = true; persist();
+  clearJournal(); loaded = true; persist();
 }
 function persist() {
   const saved = { ...m };
@@ -960,7 +1013,7 @@ function applySeed() {
   const seedDest = Array.isArray(seed.DESTINATIONS) ? seed.DESTINATIONS : (seed.DESTINATION ? [seed.DESTINATION] : []);
   if (!m.destinations.length && seedDest.length) m.destinations = seedDest.map(String);
 }
-function restore() { try { const s = (store.read() || {})[STORE_KEY]; if (s) applySaved(s); } catch (_) { /* défauts */ } applySeed(); startLoop(); }
+function restore() { try { const s = (store.read() || {})[STORE_KEY]; if (s) applySaved(s); } catch (_) { /* défauts */ } applySeed(); clearJournal(); startLoop(); }
 async function restoreFromDb() {
   await locked(loadSaved);
   startLoop();
@@ -971,4 +1024,4 @@ function startLoop() {
   timers = [setInterval(() => { void monitorTick(); }, 2000), setInterval(() => { void autoStart(); }, 30000), setTimeout(() => { void autoStart(); }, 3000)];
 }
 
-module.exports = { normalizeRule, decideProposal, analyzeNow, simulateRule, normalizeAi, monitorTick, onChannelPost, onOwnPost, handleCallback, setTokenProvider, setAdminId, setReaderCheck, parsePrediction, announcementText, configure, config, start, stop, test, resetCycles, status, setChannelTitle, persist, restore, restoreFromDb, startLoop };
+module.exports = { cautionTest, normalizeRule, decideProposal, analyzeNow, simulateRule, normalizeAi, monitorTick, onChannelPost, onOwnPost, handleCallback, setTokenProvider, setAdminId, setReaderCheck, parsePrediction, announcementText, configure, config, start, stop, test, resetCycles, status, setChannelTitle, persist, restore, restoreFromDb, startLoop };

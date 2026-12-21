@@ -2535,6 +2535,7 @@ app.get('/api/miracle-bot', (req, res) => res.json(miracleBotView()));
 app.post('/api/miracle-bot/config', miracleBotRoute((b) => miracleBot.configure(b)));
 app.post('/api/miracle-bot/start', miracleBotRoute(() => miracleBot.start()));
 app.post('/api/miracle-bot/stop', miracleBotRoute(() => miracleBot.stop()));
+app.post('/api/miracle-bot/caution-test', miracleBotRoute(() => miracleBot.cautionTest()));
 app.post('/api/miracle-bot/test', miracleBotRoute(() => miracleBot.test()));
 app.post('/api/miracle-bot/reset', miracleBotRoute(() => miracleBot.resetCycles()));
 app.post('/api/miracle-bot/proposal', miracleBotRoute((b) => miracleBot.decideProposal(b)));   // l'administrateur accepte ou refuse une configuration proposée
