@@ -19,12 +19,18 @@ async function call(method, body) {
   return d.result;
 }
 const ready = () => !!(siteToken() && cfg.chat);
+// les moteurs envoient en texte simple : on retire les balises de mise en forme (formats 6, 7, 54, 80…)
+const plain = ({ text, parse_mode }) => {
+  if (parse_mode === 'HTML') return text.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  if (parse_mode === 'Markdown') return text.replace(/[*_`]/g, '');
+  return text;
+};
 // le moteur Supabase n'a pas les formats du site : on les prépare ici (987654 = numéro du jeu)
 function templates(format, rattrapages) {
   if (!format) return null;
   const all = {};
   for (const suit of ['❤️', '♦️', '♣️', '♠️']) {
-    const t = (status, rattrapage) => formats.renderMessage(format, { gameNumber: 987654, suit, maxR: rattrapages, status, rattrapage }, null, { noAnimate: true }).text;
+    const t = (status, rattrapage) => plain(formats.renderMessage(format, { gameNumber: 987654, suit, maxR: rattrapages, status, rattrapage }, null, { noAnimate: true }));
     all[suit] = { '⏳': t(null, -1), '❌': t('perdu', -1) };
     for (let r = 0; r <= 5; r++) all[suit]['✅' + r] = t('gagné', r);
   }

@@ -3,7 +3,15 @@ const fs = require('fs'), path = require('path');
 const api = require('./api'), store = require('./store');
 const tg = require('./telegram');
 const maxOf = p => p.max ?? 3;
-// Le moteur tourne dans Supabase (supabase/sabot-engine.ts) : le site ne fait plus qu'afficher et régler.
+// Un seul moteur prédit à la fois : celui du site (engine.js) quand il tourne, sinon celui de Supabase en relais.
+// Sans la variable SABOT_SERVICE_KEY, le site ne fait qu'afficher et Supabase prédit seul.
+if (process.env.SABOT_SERVICE_KEY) {
+  const engine = require('./engine');
+  (async function run() {
+    try { await engine.tick(); } catch (e) { console.error('Moteur sabot du site :', e.message); }
+    setTimeout(run, 5000);
+  })();
+}
 const SUITS = ['❤️', '♦️', '♣️', '♠️'];
 const zero = () => ({ '❤️': 0, '♦️': 0, '♣️': 0, '♠️': 0 });
 let S = { out: zero(), absent: zero(), seen: [], last: 0, seenSuits: 0, history: [], side: { player: zero(), banker: zero() }, tests: 0, hits: 0, missed: 0, reason: 'En attente du moteur' };
