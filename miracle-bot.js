@@ -26,6 +26,7 @@ const STORE_KEY = 'miracleBot';
 const STOP_RANKS = [3, 4];       // ✅3️⃣ / ✅4️⃣ : traités comme une perte (mode « pertes de suite »)
 const DEFAULT_MAX_R = 4;         // rattrapages affichés dans le message (format ≥ 1)
 const MAX_R_LIMIT = 4;          // rattrapages : 0 à 4 maximum
+const SEND_MAX = 20;             // prédictions envoyées d'affilée après le déclenchement : 1 à 20
 const COUNT_MAX = 10;            // chaque compteur : 0 (non utilisé) à 10
 const RATTRAPAGE_MAX = 4;        // rattrapage déclencheur : 1 à 4 (maximum 4)
 const RULE_KEYS = ['losses', 'r1', 'r2', 'r3', 'r4'];
@@ -300,13 +301,14 @@ const clampInt = (v, lo, hi, def) => { const n = parseInt(v, 10); return Number.
 // 0 = non utilisé · N = quand ce résultat est trouvé N fois, la prochaine prédiction du canal est envoyée (1 = dès le premier).
 function normalizeRule(r) {
   const x = r && typeof r === 'object' ? r : {};
+  const send = clampInt(x.send, 1, SEND_MAX, 1);
   if (x.mode && !RULE_KEYS.slice(1).some((k) => x[k] !== undefined)) {   // ancienne règle (mode perte / rattrapage) : convertie
     const out = { losses: 0, r1: 0, r2: 0, r3: 0, r4: 0 };
     if (x.mode === 'rattrapage') { const R = clampInt(x.rattrapage, 1, 4, 2); out.losses = 1; for (let j = R; j <= 4; j++) out['r' + j] = 1; }
     else { const k = clampInt(x.losses, 1, COUNT_MAX, 1); out.losses = k; out.r3 = k; out.r4 = k; }
-    return out;
+    return { ...out, send };
   }
-  const out = {}; for (const k of RULE_KEYS) out[k] = clampInt(x[k], 0, COUNT_MAX, DEFAULT_RULE[k]);
+  const out = { send }; for (const k of RULE_KEYS) out[k] = clampInt(x[k], 0, COUNT_MAX, DEFAULT_RULE[k]);
   return out;
 }
 const ruleOf = (id) => normalizeRule(m.rules && m.rules[id]);
@@ -556,7 +558,7 @@ function applyDecision(input = {}) {
   if (!p) throw new Error('Proposition introuvable ou déjà traitée.');
   if (input.decision === 'accept') {
     if (!m.sources.includes(p.source)) throw new Error('Ce canal n’est plus surveillé.');
-    m.rules = m.rules || {}; m.rules[p.source] = normalizeRule(p.proposed);
+    m.rules = m.rules || {}; m.rules[p.source] = normalizeRule({ ...p.proposed, send: ruleOf(p.source).send });
     if (m.channels[p.source]) m.channels[p.source].counts = {};
     p.status = 'accepted';
   } else if (input.decision === 'reject') p.status = 'rejected';
@@ -659,7 +661,13 @@ async function processPost(post) {
     if (channel.phase === 'verifying') {
       const stale = channel.verifyingSince && Date.now() - channel.verifyingSince > VERIFY_TIMEOUT_MS;
       if (post.message_id !== channel.awaitingMessageId && !(post.message_id > channel.awaitingMessageId) && !stale) { logRead(source, post, parsed, 'Lu — ancien résultat, non compté'); persist(); return; }   // vieux résultat sans lien
-      channel.phase = 'waiting'; channel.awaitingMessageId = null;   // résultat attendu, ou plus récent / délai dépassé : le canal est libéré
+      channel.awaitingMessageId = null;   // résultat attendu, ou plus récent / délai dépassé : le canal est libéré
+      if (channel.remaining > 0) {   // série en cours : on attend la prédiction suivante, ce résultat ne compte pas
+        channel.phase = 'armed'; channel.afterMessageId = channel.lastMessageId;
+        channel.lastEvent = { at: Date.now(), text: `résultat reçu : encore ${channel.remaining} prédiction(s) à envoyer` };
+        logRead(source, post, parsed, `Lu — série en cours : encore ${channel.remaining} prédiction(s)`); persist(); return;
+      }
+      channel.phase = 'waiting';
     }
     // règle propre à ce canal : compteurs Perte / R1 / R2 / R3 / R4 (0 = non utilisé ; N = N occurrences avant d'envoyer la prochaine prédiction)
     const rule = ruleOf(source);
@@ -681,7 +689,7 @@ async function processPost(post) {
           : `Lu — ${name} trouvé, non compté : une prédiction est déjà attendue ou en vérification`, found);
     if (trigger && channel.phase === 'waiting') {
       const reached = `${RULE_NAMES[kind]} ×${rule[kind]}`;
-      channel.phase = 'armed'; channel.counts = {}; channel.afterMessageId = channel.lastMessageId; channel.lastTarget = parsed.target;
+      channel.phase = 'armed'; channel.remaining = rule.send; channel.counts = {}; channel.afterMessageId = channel.lastMessageId; channel.lastTarget = parsed.target;
       channel.lastEvent = { at: Date.now(), text: label + ' → configuration trouvée (' + reached + ') : annonce envoyée, en attente de la prédiction suivante' };
       persist();
       await announce(channel);
@@ -697,6 +705,7 @@ async function processPost(post) {
   const record = { source, sourceMessageId: post.message_id, target: parsed.target, text: out.text, parseMode: out.parse_mode, format: m.format || 0, maxR: m.maxR != null ? m.maxR : DEFAULT_MAX_R, destinations: [...m.destinations], status: 'pending', at: new Date().toISOString(), targets: m.destinations.map((chatId) => ({ chatId, status: 'pending', editNeeded: false })) };
   m.history.unshift(record); m.history = m.history.slice(0, HISTORY_MAX);
   channel.lastTarget = parsed.target; channel.afterMessageId = post.message_id; channel.phase = 'verifying'; channel.awaitingMessageId = post.message_id; channel.verifyingSince = Date.now();
+  channel.remaining = Math.max(0, (channel.remaining || 1) - 1);
   logRead(source, post, parsed, 'Lu — prédiction retransmise', true);
   persist(); // réservation durable AVANT l'envoi : jamais de renvoi automatique après une incertitude réseau
   for (const t of record.targets) {
@@ -830,10 +839,12 @@ async function configureLocked(input = {}) {
       for (const k of RULE_KEYS) {
         if (g[k] !== undefined && g[k] !== '' && (!Number.isInteger(Number(g[k])) || Number(g[k]) < 0 || Number(g[k]) > COUNT_MAX)) throw new Error(`${RULE_NAMES[k]} : entier de 0 (non utilisé) à ${COUNT_MAX}.`);
       }
-      const clean = {}; for (const k of RULE_KEYS) if (g[k] !== undefined && g[k] !== '') clean[k] = Number(g[k]);
+      if (g.send !== undefined && g.send !== '' && (!Number.isInteger(Number(g.send)) || Number(g.send) < 1 || Number(g.send) > SEND_MAX)) throw new Error(`Nombre de prédictions : entier de 1 à ${SEND_MAX}.`);
+      const clean = {}; if (g.send !== undefined && g.send !== '') clean.send = Number(g.send);
+      for (const k of RULE_KEYS) if (g[k] !== undefined && g[k] !== '') clean[k] = Number(g[k]);
       rules[id] = normalizeRule({ ...ruleOf(id), ...clean });
     } else rules[id] = ruleOf(id);
-    if (ruleKey(rules[id]) !== ruleKey(ruleOf(id))) ruleChanged.push(id);
+    if (ruleKey(rules[id]) !== ruleKey(ruleOf(id)) || rules[id].send !== ruleOf(id).send) ruleChanged.push(id);
   }
   let notify = normalizeNotify(m.notify);
   if (input.notify && typeof input.notify === 'object') notify = normalizeNotify({ ...notify, ...input.notify });
@@ -863,7 +874,7 @@ async function configureLocked(input = {}) {
     } else paused = true;
   } else {
     m.format = format; m.maxR = maxR; m.rules = rules; m.ai = ai; m.notify = notify;
-    for (const id of ruleChanged) if (m.channels[id]) m.channels[id].counts = {}; // règle modifiée : les compteurs repartent à zéro
+    for (const id of ruleChanged) if (m.channels[id]) { m.channels[id].counts = {}; m.channels[id].remaining = 0; if (m.channels[id].phase === 'armed') m.channels[id].phase = 'waiting'; } // règle modifiée : compteurs et série repartent à zéro
   }
   persist();
   // Enregistrer active aussi la surveillance dès que token, canaux surveillés et canaux d'envoi sont renseignés (avant : il fallait penser à cliquer sur « Activer »)
@@ -875,12 +886,12 @@ async function configureLocked(input = {}) {
 // Activer = vérifier les canaux ; les messages antérieurs à l'activation sont ignorés
 async function activate() {
   await verifyMonitor();
-  for (const id of Object.keys(m.channels || {})) { const c = m.channels[id]; if (c && c.phase !== 'waiting') { c.phase = 'waiting'; c.awaitingMessageId = null; } }
+  for (const id of Object.keys(m.channels || {})) { const c = m.channels[id]; if (c && c.phase !== 'waiting') { c.phase = 'waiting'; c.awaitingMessageId = null; } if (c) c.remaining = 0; }
   m.since = Math.floor(Date.now() / 1000); m.enabled = true; m.error = ''; persist();
 }
 const start = () => locked(async () => { if (m.enabled) { await verifyMonitor(); return; } clearJournal(); await activate(); });
 const stop = () => locked(() => { m.watch.since = {}; m.watch.last = 0; m.enabled = false; persist(); });
-const ruleLabel = (id) => { const r = ruleOf(id); return RULE_KEYS.map((k) => `${RULE_NAMES[k]} ${r[k]}${r[k] ? '' : ' (non utilisé)'}`).join(' · '); };
+const ruleLabel = (id) => { const r = ruleOf(id); return RULE_KEYS.map((k) => `${RULE_NAMES[k]} ${r[k]}${r[k] ? '' : ' (non utilisé)'}`).join(' · ') + ` · Prédictions envoyées : ${r.send}`; };
 const channelLabel = (id) => (m.channelTitles[id] ? `${m.channelTitles[id]} (${id})` : id);
 function testText() {
   return ['⚜️ Miracle bot · droits et envoi confirmés (la réception reste à vérifier).' , m.enabled ? '🟢 Surveillance ACTIVE.' : '⏸️ Surveillance EN PAUSE : rien ne sera annoncé ni envoyé tant que tu n’as pas cliqué sur « Activer ».', '', 'ℹ️ Ce test confirme les droits et l’envoi, pas la réception. Publie un nouveau message dans chaque canal source après activation et vérifie le compteur « Lecture » sur le site.', '', '📡 Canaux surveillés :', ...m.sources.map((id) => `• ${channelLabel(id)}`), '', '📤 Canaux d’envoi des prédictions :', ...m.destinations.map((id) => `• ${channelLabel(id)}`), '', `🎨 Format : ${m.format ? m.format : 'message du canal tel quel'}${m.format ? ` · Rattrapages : ${m.maxR}` : ''}`, '', '🎯 Configuration de chaque canal surveillé (0 = non utilisé · 1 = dès le 1er trouvé · 2 = attend le 2e…) :', ...m.sources.map((id) => `• ${channelLabel(id)}\n   ${ruleLabel(id)}`), '', adminChat() ? '🔔 Les configurations trouvées sont signalées à l’administrateur du site.' : '🔕 Aucun ID administrateur sur le site : aucun signalement.'].join('\n');
@@ -914,6 +925,7 @@ function status() {
       const rule = ruleOf(id); const phase = ch.phase || 'waiting';
       let phaseLabel = PHASES[phase];
       if (phase === 'waiting') { const used = RULE_KEYS.filter((k) => rule[k] > 0); phaseLabel = used.length ? 'En attente : ' + used.map((k) => `${RULE_NAMES[k]} ${(ch.counts && ch.counts[k]) || 0}/${rule[k]}`).join(' · ') : 'Aucun déclencheur utilisé (tout est à 0)'; }
+      if (phase !== 'waiting' && rule.send > 1) phaseLabel += ` — série : ${rule.send - (ch.remaining || 0)}/${rule.send} envoyée(s)`;
       return { id, title: m.channelTitles[id] || '', phase, phaseLabel, rule, counts: ch.counts || {}, maxGapSeconds: gap, maxGapLabel: gap === null ? '' : formatDuration(gap), gapCount: recentGaps(ch).length, gapWindowHours: gapWindowMs() / 3600000, seen: ch.seen || 0, lastEvent: ch.lastEvent || null, unreadable: ch.unreadable || 0, lastUnreadable: ch.lastUnreadable || '', lastSeenAt: ch.lastSeenAt || null, resultsKnown: (ch.hist || []).length };
     }),
     database: (() => { let st = {}; try { st = db.status(); } catch (_) { /* aucun */ } return { ready: !!db.ready, saveOk: dbSave.ok, saveAt: dbSave.at, saveError: dbSave.error, active: st.active || '', bases: (st.bases || []).map((b) => ({ nom: b.nom, etat: b.etat, url: b.url, erreur: b.erreur })) }; })(),
